@@ -1,0 +1,9 @@
+bin/
+obj/
+.vs/
+*.user
+publish/
+*.pdb
+crash.log
+launcher.log
+config.json

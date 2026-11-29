@@ -1,0 +1,185 @@
+<Page
+    x:Class="PceCeProMax.Pages.SettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid ColumnSpacing="8" Padding="16,14,16,12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="200" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- 左侧分组 -->
+        <Border Background="#88141A30" BorderBrush="#38425F" BorderThickness="1" CornerRadius="8" Padding="8,10">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="2">
+                    <Button Style="{StaticResource SideBtn}" Content="启动" Click="BtnGroup_Click" Tag="启动" />
+                    <Button Style="{StaticResource SideBtn}" Content="Java" Click="BtnGroup_Click" Tag="Java" />
+                    <Button Style="{StaticResource SideBtn}" Content="管理" Click="BtnGroup_Click" Tag="管理" />
+                    <Button Style="{StaticResource SideBtn}" Content="个性化" Click="BtnGroup_Click" Tag="个性化" />
+                    <Button Style="{StaticResource SideBtn}" Content="软件" Click="BtnGroup_Click" Tag="软件" />
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- 右侧面板 -->
+        <Grid Grid.Column="1">
+            <!-- 启动 -->
+            <ScrollViewer x:Name="PanelLaunch" VerticalScrollBarVisibility="Auto" Visibility="Visible">
+                <StackPanel Spacing="10" MaxWidth="760" HorizontalAlignment="Stretch">
+                    <Border Style="{StaticResource Card}" Padding="16,12">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="游戏用户名（离线模式）" FontSize="14" Foreground="#C9D3EC" />
+                            <TextBox x:Name="TxtUser" FontSize="13" Background="#88202A48" BorderBrush="#38425F"
+                                     CornerRadius="6" PlaceholderText="Steve" MaxWidth="360" HorizontalAlignment="Left" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Padding="16,12">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="全局内存分配" FontSize="14" Foreground="#C9D3EC" />
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Slider x:Name="SldMem" Minimum="1024" Maximum="16384" StepFrequency="512" Width="420" ValueChanged="SldMem_ValueChanged" />
+                                <TextBlock x:Name="TxtMem" Text="4096 MB" FontSize="13" Foreground="#BFD4FF" VerticalAlignment="Center" Width="90" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Padding="16,12">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="游戏窗口分辨率（0 为默认）" FontSize="14" Foreground="#C9D3EC" />
+                            <Grid ColumnSpacing="8" MaxWidth="360" HorizontalAlignment="Left">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox x:Name="TxtWidth" PlaceholderText="宽，如 1280" FontSize="13"
+                                         Background="#88202A48" BorderBrush="#38425F" CornerRadius="6" />
+                                <TextBox x:Name="TxtHeight" Grid.Column="1" PlaceholderText="高，如 720" FontSize="13"
+                                         Background="#88202A48" BorderBrush="#38425F" CornerRadius="6" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Padding="16,12">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="JVM 附加参数" FontSize="14" Foreground="#C9D3EC" />
+                            <TextBox x:Name="TxtJvm" FontSize="13" Background="#88202A48" BorderBrush="#38425F"
+                                     CornerRadius="6" PlaceholderText="-XX:+UseZGC 等" TextWrapping="Wrap" Height="60" />
+                            <TextBlock Text="启动前执行命令（cmd）" FontSize="14" Foreground="#C9D3EC" />
+                            <TextBox x:Name="TxtPre" FontSize="13" Background="#88202A48" BorderBrush="#38425F" CornerRadius="6" />
+                            <TextBlock Text="启动后执行命令（cmd）" FontSize="14" Foreground="#C9D3EC" />
+                            <TextBox x:Name="TxtPost" FontSize="13" Background="#88202A48" BorderBrush="#38425F" CornerRadius="6" />
+                        </StackPanel>
+                    </Border>
+                    <Button Content="保存启动设置" Padding="18,9" CornerRadius="6" Click="BtnSaveLaunch_Click"
+                            Background="#5B8CFF" BorderThickness="0" Foreground="#FFFFFF" FontWeight="SemiBold" HorizontalAlignment="Left" />
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Java -->
+            <ScrollViewer x:Name="PanelJava" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel Spacing="10" MaxWidth="760" HorizontalAlignment="Stretch">
+                    <Border Style="{StaticResource Card}" Padding="16,12">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="Java 路径（留空自动查找）" FontSize="14" Foreground="#C9D3EC" />
+                            <TextBox x:Name="TxtJava" PlaceholderText="C:\Program Files\Java\jdk-21\bin\java.exe" FontSize="13"
+                                     Background="#88202A48" BorderBrush="#38425F" CornerRadius="6" />
+                            <Button Content="保存 Java 路径" Padding="14,8" CornerRadius="6" Click="BtnSaveJava_Click"
+                                    Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Padding="16,12">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="一键安装 Java（Adoptium）" FontSize="14" Foreground="#C9D3EC" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button x:Name="BtnJ8" Content="Java 8" Padding="16,8" CornerRadius="6" Click="BtnInstallJava_Click" Tag="8"
+                                        Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
+                                <Button x:Name="BtnJ17" Content="Java 17" Padding="16,8" CornerRadius="6" Click="BtnInstallJava_Click" Tag="17"
+                                        Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
+                                <Button x:Name="BtnJ21" Content="Java 21" Padding="16,8" CornerRadius="6" Click="BtnInstallJava_Click" Tag="21"
+                                        Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
+                                <ProgressRing x:Name="RingJava" Width="20" Height="20" IsActive="False" />
+                            </StackPanel>
+                            <TextBlock Text="下载完成后自动填入 Java 路径并保存。" FontSize="11.5" Foreground="#7C88A8" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Padding="16,12">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="本机已找到的 Java" FontSize="14" Foreground="#C9D3EC" />
+                            <TextBlock x:Name="TxtJavaList" Text="扫描中…" FontSize="12" Foreground="#9AA6C8" FontFamily="Consolas" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- 管理 -->
+            <ScrollViewer x:Name="PanelManage" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel Spacing="10" MaxWidth="760" HorizontalAlignment="Stretch">
+                    <Border Style="{StaticResource Card}" Padding="16,12">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="游戏目录" FontSize="14" Foreground="#C9D3EC" />
+                            <TextBox x:Name="TxtRoot" FontSize="13" Background="#88202A48" BorderBrush="#38425F" CornerRadius="6" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="打开目录" Padding="14,8" CornerRadius="6" Click="BtnOpenRoot_Click"
+                                        Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
+                                <Button Content="保存目录" Padding="14,8" CornerRadius="6" Click="BtnSaveRoot_Click"
+                                        Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
+                            </StackPanel>
+                            <TextBlock Text="修改后需重启启动器，并重新下载版本列表。" FontSize="11.5" Foreground="#7C88A8" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Padding="16,12">
+                        <StackPanel Spacing="8">
+                            <CheckBox x:Name="ChkMirror" Content="下载源使用 BMCLAPI 镜像优先（国内更快）" FontSize="13.5" Foreground="#C9D3EC" />
+                            <CheckBox x:Name="ChkHideNotice" Content="启动页隐藏 PCL CE 提示卡" FontSize="13.5" Foreground="#C9D3EC" />
+                            <Button Content="保存" Padding="14,8" CornerRadius="6" Click="BtnSaveManage_Click"
+                                    Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- 个性化 -->
+            <ScrollViewer x:Name="PanelTheme" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel Spacing="10" MaxWidth="760" HorizontalAlignment="Stretch">
+                    <Border Style="{StaticResource Card}" Padding="16,12">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="主题色（标题栏与主按钮）" FontSize="14" Foreground="#C9D3EC" />
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Button Width="44" Height="44" CornerRadius="8" Background="#5B67DB" BorderThickness="0" Click="BtnAccent_Click" Tag="#5B67DB" ToolTipService.ToolTip="PCL 蓝" />
+                                <Button Width="44" Height="44" CornerRadius="8" Background="#5B8CFF" BorderThickness="0" Click="BtnAccent_Click" Tag="#5B8CFF" ToolTipService.ToolTip="晴空蓝" />
+                                <Button Width="44" Height="44" CornerRadius="8" Background="#7A5CF0" BorderThickness="0" Click="BtnAccent_Click" Tag="#7A5CF0" ToolTipService.ToolTip="优雅紫" />
+                                <Button Width="44" Height="44" CornerRadius="8" Background="#2FA36B" BorderThickness="0" Click="BtnAccent_Click" Tag="#2FA36B" ToolTipService.ToolTip="草原绿" />
+                                <Button Width="44" Height="44" CornerRadius="8" Background="#C96A2E" BorderThickness="0" Click="BtnAccent_Click" Tag="#C96A2E" ToolTipService.ToolTip="泥土棕" />
+                                <Button Width="44" Height="44" CornerRadius="8" Background="#D6455C" BorderThickness="0" Click="BtnAccent_Click" Tag="#D6455C" ToolTipService.ToolTip="活力红" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- 软件 -->
+            <ScrollViewer x:Name="PanelAbout" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel Spacing="10" MaxWidth="760" HorizontalAlignment="Stretch">
+                    <Border Style="{StaticResource Card}" Padding="16,12">
+                        <StackPanel Spacing="6">
+                            <TextBlock Text="PCL CE Pro Max" FontSize="17" FontWeight="SemiBold" Foreground="#E9EDF8" />
+                            <TextBlock Text="版本 2.0 · 基于 WinUI 3 · 下载源 Mojang / BMCLAPI / Modrinth / Adoptium" FontSize="12" Foreground="#9AA6C8" />
+                            <TextBlock x:Name="TxtAboutStats" Text="软件总启动次数：0" FontSize="12" Foreground="#9AA6C8" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Padding="16,12">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="日志与维护" FontSize="14" Foreground="#C9D3EC" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Button Content="查看完整日志" Padding="14,8" CornerRadius="6" Click="BtnOpenLog_Click"
+                                        Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
+                                <Button Content="清理游戏垃圾文件" Padding="14,8" CornerRadius="6" Click="BtnClean_Click"
+                                        Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
+                            </StackPanel>
+                            <TextBlock x:Name="TxtCleanResult" Text="" FontSize="12" Foreground="#8FA0C4" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Page>

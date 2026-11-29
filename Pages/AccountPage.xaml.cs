@@ -1,0 +1,273 @@
+using System.Diagnostics;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using PceCeProMax.Core;
+
+namespace PceCeProMax.Pages
+{
+    public sealed class AccountRow
+    {
+        public string Name { get; set; } = "";
+        public string Type { get; set; } = "";
+        public string Id { get; set; } = "";
+    }
+
+    public sealed partial class AccountPage : Page
+    {
+        private AuthService.DeviceLogin? _msLogin;
+        private DispatcherTimer? _msTimer;
+        private bool _msBusy;
+        private MicrosoftLoginWindow? _loginWindow;
+
+        public AccountPage()
+        {
+            InitializeComponent();
+            // 第三方服务器预设
+            var servers = new List<object>();
+            foreach (var (name, url) in AuthService.KnownServers)
+                servers.Add(new ComboBoxItem { Content = name, Tag = url });
+            servers.Add(new ComboBoxItem { Content = "自定义服务器（在下方输入地址）", Tag = "" });
+            CmbServer.ItemsSource = servers;
+            TxtServerUrl.Text = AuthService.KnownServers.Length > 0 ? AuthService.KnownServers[0].Url : "";
+            TxtMsaClientId.Text = AppData.Settings.MsaClientId;
+            Reload();
+
+            // 从启动页「登录」入口进来时，自动发起微软登录并打开验证浏览器。
+            if (AppData.AutoStartMicrosoftLogin)
+            {
+                AppData.AutoStartMicrosoftLogin = false;
+                Loaded += (_, _) => _ = StartMicrosoftLoginAsync();
+            }
+        }
+
+        private void Reload()
+        {
+            var accounts = AppData.Settings.Accounts;
+            TxtListHeader.Text = $"已保存的账号 ({accounts.Count})";
+            ListAccounts.ItemsSource = accounts.Select(a => new AccountRow
+            {
+                Name = a.Name,
+                Type = a.TypeLabel,
+                Id = a.Id
+            }).ToList();
+
+            var cur = AppData.Settings.GetCurrentAccount();
+            TxtCurName.Text = cur.Name.Length > 0 ? cur.Name : "—";
+            TxtCurType.Text = cur.TypeLabel;
+            TxtCurUuid.Text = "UUID：" + (string.IsNullOrEmpty(cur.Uuid) ? "—" : cur.Uuid);
+        }
+
+        private void BtnBack_Click(object sender, RoutedEventArgs e) => AppData.Win.SelectNav("launch");
+
+        private void BtnSaveMsaClientId_Click(object sender, RoutedEventArgs e)
+        {
+            var id = TxtMsaClientId.Text.Trim();
+            if (id.Length > 0 && !Guid.TryParse(id, out _))
+            {
+                Hint("× Client ID 格式不正确，应为 xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx。");
+                return;
+            }
+            AppData.Settings.MsaClientId = id;
+            AppData.Settings.Save();
+            Hint(string.IsNullOrEmpty(id)
+                ? "√ 已恢复使用内置公共 Client ID（授权页显示 Prism Launcher）。"
+                : "√ 已保存 Client ID，下次登录时微软授权页将显示该应用注册的名称。");
+        }
+
+        private void Hint(string s) => TxtHint.Text = s;
+
+        private void SaveSettings()
+        {
+            AppData.Settings.Save();
+            Reload();
+        }
+
+        // ================= 账号列表操作 =================
+
+        private void BtnUseAccount_Click(object sender, RoutedEventArgs e)
+        {
+            if (ListAccounts.SelectedItem is not AccountRow row) { Hint("请先选中一个账号。"); return; }
+            AppData.Settings.CurrentAccountId = row.Id;
+            SaveSettings();
+            Hint("√ 已切换到账号：" + row.Name + "（" + row.Type + "）");
+            AppData.Log("切换账号：" + row.Name + "（" + row.Type + "）");
+        }
+
+        private async void BtnDeleteAccount_Click(object sender, RoutedEventArgs e)
+        {
+            if (ListAccounts.SelectedItem is not AccountRow row) { Hint("请先选中一个账号。"); return; }
+            var dialog = new ContentDialog
+            {
+                Title = "删除账号？",
+                Content = "将从启动器中移除账号 " + row.Name + "（" + row.Type + "）。微软账号的登录信息也会一并清除。",
+                PrimaryButtonText = "删除",
+                CloseButtonText = "取消",
+                DefaultButton = ContentDialogButton.Close,
+                XamlRoot = XamlRoot
+            };
+            if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+            AppData.Settings.Accounts.RemoveAll(a => a.Id == row.Id);
+            if (AppData.Settings.CurrentAccountId == row.Id) AppData.Settings.CurrentAccountId = "";
+            SaveSettings();
+            Hint("√ 已删除账号：" + row.Name);
+        }
+
+        // ================= 微软正版 =================
+
+        private async void BtnMsStart_Click(object sender, RoutedEventArgs e)
+            => await StartMicrosoftLoginAsync();
+
+        /// <summary>发起微软设备码登录，自动打开验证网页并开始轮询授权结果。</summary>
+        private async Task StartMicrosoftLoginAsync()
+        {
+            if (_msBusy || _msTimer is not null) return; // 已在登录中
+            _msBusy = true;
+            BtnMsStart.IsEnabled = false;
+            RingMs.IsActive = true;
+            TxtMsHint.Text = "";
+            try
+            {
+                _msLogin = await AuthService.BeginMicrosoftLoginAsync();
+                MsCodePanel.Visibility = Visibility.Visible;
+                TxtMsCode.Text = _msLogin.UserCode;
+                Hint($"已打开内嵌登录窗口，请输入代码 {_msLogin.UserCode}；登录后本窗口会自动关闭。");
+                AppData.Log("微软正版登录：已打开内嵌 WebView2 登录窗口，等待授权…");
+
+                StopMsTimer();
+                _msTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(Math.Max(_msLogin.Interval, 3)) };
+                _msTimer.Tick += async (_, _) => await PollMsAsync();
+                _msTimer.Start();
+
+                // 内嵌小窗口登录（WebView2）；失败时回退到系统浏览器
+                try
+                {
+                    _loginWindow = new MicrosoftLoginWindow(_msLogin);
+                    _loginWindow.Cancelled += () => { StopMsTimer(); BtnMsStart.IsEnabled = true; RingMs.IsActive = false; _msBusy = false; };
+                    _loginWindow.Activate();
+                }
+                catch (Exception ex)
+                {
+                    AppData.Log("内嵌登录窗口创建失败，回退到浏览器：" + ex.Message);
+                    OpenBrowser(_msLogin.VerifyUrl);
+                }
+            }
+            catch (Exception ex)
+            {
+                TxtMsHint.Text = "× " + ex.Message;
+                BtnMsStart.IsEnabled = true;
+                RingMs.IsActive = false;
+                _msBusy = false;
+            }
+        }
+
+        private static void OpenBrowser(string url)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                AppData.Log($"已打开浏览器：{url}");
+            }
+            catch (Exception ex)
+            {
+                AppData.Log($"无法打开浏览器：{ex.Message}");
+            }
+        }
+
+        private async Task PollMsAsync()
+        {
+            if (_msLogin is null) { StopMsTimer(); return; }
+            try
+            {
+                var acc = await AuthService.PollMicrosoftLoginAsync(_msLogin);
+                if (acc is null) return; // 尚未授权，继续轮询
+                StopMsTimer();
+                SaveAccount(acc);
+                MsCodePanel.Visibility = Visibility.Collapsed;
+                TxtMsHint.Text = "√ 微软正版账号登录成功：" + acc.Name;
+                AppData.Log("√ 微软正版账号登录成功：" + acc.Name);
+                _loginWindow?.CloseOnSuccess();
+                _loginWindow = null;
+            }
+            catch (Exception ex)
+            {
+                StopMsTimer();
+                MsCodePanel.Visibility = Visibility.Collapsed;
+                TxtMsHint.Text = "× " + ex.Message;
+                AppData.Log("× 微软正版登录失败：" + ex.Message);
+                _loginWindow?.CloseOnSuccess();
+                _loginWindow = null;
+            }
+            finally
+            {
+                BtnMsStart.IsEnabled = true;
+                RingMs.IsActive = false;
+                _msBusy = false;
+            }
+        }
+
+        private void StopMsTimer()
+        {
+            _msTimer?.Stop();
+            _msTimer = null;
+        }
+
+        private void SaveAccount(AccountItem acc)
+        {
+            var s = AppData.Settings;
+            s.Accounts.RemoveAll(a => a.Id == acc.Id);
+            s.Accounts.Insert(0, acc);
+            s.CurrentAccountId = acc.Id;
+            s.UserName = acc.Name;   // 兼容旧字段
+            SaveSettings();
+        }
+
+        // ================= 第三方 =================
+
+        private void CmbServer_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (CmbServer is null || TxtServerUrl is null) return;
+            if (CmbServer.SelectedItem is ComboBoxItem it && it.Tag is string url && url.Length > 0)
+                TxtServerUrl.Text = url;
+        }
+
+        private async void BtnTpLogin_Click(object sender, RoutedEventArgs e)
+        {
+            BtnTpLogin.IsEnabled = false;
+            RingTp.IsActive = true;
+            try
+            {
+                var acc = await AuthService.LoginThirdPartyAsync(TxtServerUrl.Text, TxtEmail.Text, TxtPassword.Password);
+                SaveAccount(acc);
+                TxtTpHint.Text = "√ 登录成功：" + acc.Name + "（" + new Uri(acc.AuthServer).Host + "）";
+                AppData.Log("√ 第三方账号登录成功：" + acc.Name + " · " + acc.AuthServer);
+            }
+            catch (Exception ex)
+            {
+                TxtTpHint.Text = "× " + ex.Message;
+            }
+            finally
+            {
+                BtnTpLogin.IsEnabled = true;
+                RingTp.IsActive = false;
+            }
+        }
+
+        // ================= 离线 =================
+
+        private void BtnOfflineAdd_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var acc = AuthService.LoginOffline(TxtOfflineName.Text);
+                SaveAccount(acc);
+                Hint("√ 已添加离线账号：" + acc.Name);
+                AppData.Log("添加离线账号：" + acc.Name);
+                TxtOfflineName.Text = "";
+            }
+            catch (Exception ex)
+            {
+                Hint("× " + ex.Message);
+            }
+        }
+    }
+}

@@ -1,0 +1,134 @@
+<Page
+    x:Class="PceCeProMax.Pages.InstanceSelectPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid RowSpacing="10" Padding="16,14,16,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 页头 -->
+        <StackPanel Orientation="Horizontal" Spacing="12">
+            <Button Background="Transparent" BorderThickness="0" Padding="8,6" CornerRadius="6" Click="BtnBack_Click">
+                <FontIcon Glyph="&#xE72B;" FontSize="14" Foreground="#C9D3EC" />
+            </Button>
+            <TextBlock Text="实例选择" FontSize="18" FontWeight="SemiBold" Foreground="#E9EDF8" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="240" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 左侧：文件夹列表 -->
+            <Border Background="#88141A30" BorderBrush="#38425F" BorderThickness="1" CornerRadius="8" Padding="10,12">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="文件夹列表" FontSize="12" Foreground="#7C88A8" Margin="12,0,0,8" />
+                        <Button Style="{StaticResource SideBtn}" Click="BtnFolder_Click" Tag="official">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="官方启动器文件夹" FontSize="13.5" Foreground="#BFD0F5" />
+                                <TextBlock x:Name="TxtRootPath" Text="…" FontSize="11" Foreground="#7C88A8"
+                                           TextTrimming="CharacterEllipsis" MaxWidth="190" HorizontalAlignment="Left" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Text="添加区" FontSize="12" Foreground="#7C88A8" Margin="12,16,0,6" />
+                        <Button Style="{StaticResource SideBtn}" Content="新建 .minecraft 文件夹" Click="BtnAddFolder_Click" Tag="new" />
+                        <Button Style="{StaticResource SideBtn}" Content="添加已有文件夹" Click="BtnAddFolder_Click" Tag="add" />
+                        <Button Style="{StaticResource SideBtn}" Content="导入整合包" Click="BtnAddFolder_Click" Tag="modpack" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- 右侧：搜索 + 实例列表 -->
+            <Grid Grid.Column="1" RowSpacing="10">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <TextBox x:Name="TxtSearch" PlaceholderText="搜索游戏实例" FontSize="14" Padding="12,8"
+                         Background="#88202A48" BorderBrush="#38425F" CornerRadius="6"
+                         TextChanged="TxtSearch_TextChanged" />
+
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10">
+                    <TextBlock x:Name="TxtRegularHeader" Text="常规实例 (0)" FontSize="14" FontWeight="SemiBold"
+                               Foreground="#DCE3F5" VerticalAlignment="Center" />
+                    <FontIcon Glyph="&#xE70E;" FontSize="12" Foreground="#8391B5" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <ListView x:Name="ListInstances" SelectionMode="Single" Padding="0,0,0,8"
+                                  IsDoubleTapEnabled="True" DoubleTapped="ListInstances_DoubleTapped">
+                            <ListView.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#66222A48" BorderBrush="#333E5C" BorderThickness="1"
+                                            CornerRadius="6" Padding="14,9" Margin="0,1">
+                                        <StackPanel Orientation="Horizontal" Spacing="12">
+                                            <!-- 草方块图标 -->
+                                            <Grid Width="42" Height="42" CornerRadius="4">
+                                                <Border Background="#7A5230" CornerRadius="4" />
+                                                <Border Height="16" VerticalAlignment="Top" Background="#5E9C3A"
+                                                        CornerRadius="4,4,0,0" />
+                                                <Border Width="7" Height="7" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                        Margin="5,4,0,0" Background="#4A8230" CornerRadius="1" />
+                                                <Border Width="7" Height="7" HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                        Margin="0,4,7,0" Background="#4A8230" CornerRadius="1" />
+                                                <Border Width="7" Height="7" HorizontalAlignment="Center" VerticalAlignment="Top"
+                                                        Margin="0,2,4,0" Background="#6FAE45" CornerRadius="1" />
+                                            </Grid>
+                                            <StackPanel Spacing="2" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Id}" FontSize="14.5" FontWeight="SemiBold" Foreground="#E9EDF8" />
+                                                <TextBlock Text="{Binding Sub}" FontSize="11.5" Foreground="#8391B5" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ListView.ItemTemplate>
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem">
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="Margin" Value="0" />
+                                    <Setter Property="MinHeight" Value="0" />
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                        </ListView>
+
+                        <Border Background="#55141A30" BorderBrush="#2C3652" BorderThickness="1"
+                                CornerRadius="8" Padding="16,10" Margin="0,4,0,0">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock Text="不常用实例 (0)" FontSize="14" Foreground="#9AA6C8" VerticalAlignment="Center" />
+                                <FontIcon Glyph="&#xE70D;" FontSize="12" Foreground="#8391B5" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <StackPanel Grid.Row="3" Spacing="6">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="启动" Padding="14,8" CornerRadius="6" Click="BtnLaunch_Click"
+                                Background="#5B8CFF" BorderThickness="0" Foreground="#FFFFFF" FontWeight="SemiBold" />
+                        <Button Content="设为当前实例" Padding="14,8" CornerRadius="6" Click="BtnUse_Click"
+                                Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
+                        <Button Content="备份" Padding="14,8" CornerRadius="6" Click="BtnBackup_Click"
+                                Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
+                        <Button Content="重命名" Padding="14,8" CornerRadius="6" Click="BtnRename_Click"
+                                Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
+                        <Button Content="打开目录" Padding="14,8" CornerRadius="6" Click="BtnOpenDir_Click"
+                                Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
+                        <Button Content="删除" Padding="14,8" CornerRadius="6" Click="BtnDelete_Click"
+                                Background="#66332A48" BorderBrush="#683A46" Foreground="#FF9C9C" />
+                    </StackPanel>
+                    <TextBlock x:Name="TxtHint" Text="提示：单击选中实例，双击设为当前实例" FontSize="12" Foreground="#7C88A8" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>

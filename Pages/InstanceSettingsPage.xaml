@@ -1,0 +1,226 @@
+<Page
+    x:Class="PceCeProMax.Pages.InstanceSettingsPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid RowSpacing="10" Padding="16,14,16,12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- 页头 -->
+        <StackPanel Orientation="Horizontal" Spacing="12">
+            <Button Background="Transparent" BorderThickness="0" Padding="8,6" CornerRadius="6" Click="BtnBack_Click">
+                <FontIcon Glyph="&#xE72B;" FontSize="14" Foreground="#C9D3EC" />
+            </Button>
+            <TextBlock x:Name="TxtTitle" Text="实例设置" FontSize="18" FontWeight="SemiBold"
+                       Foreground="#E9EDF8" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnSpacing="8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="230" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- 左侧：游戏本体 / 游戏资源 -->
+            <Border Background="#88141A30" BorderBrush="#38425F" BorderThickness="1" CornerRadius="8" Padding="10,12">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="2">
+                        <TextBlock Text="游戏本体" FontSize="12" Foreground="#7C88A8" Margin="12,0,0,6" />
+                        <Button x:Name="NavOverview" Style="{StaticResource SideBtn}" Content="概览" Click="BtnSide_Click" Tag="概览" />
+                        <Button Style="{StaticResource SideBtn}" Content="设置" Click="BtnSide_Click" Tag="设置" />
+                        <Button Style="{StaticResource SideBtn}" Content="修改" Click="BtnSide_Click" Tag="修改" />
+                        <Button Style="{StaticResource SideBtn}" Content="导出" Click="BtnSide_Click" Tag="导出" />
+                        <TextBlock Text="游戏资源" FontSize="12" Foreground="#7C88A8" Margin="12,16,0,6" />
+                        <Button Style="{StaticResource SideBtn}" Content="存档" Click="BtnSide_Click" Tag="存档" />
+                        <Button Style="{StaticResource SideBtn}" Content="截图" Click="BtnSide_Click" Tag="截图" />
+                        <Button Style="{StaticResource SideBtn}" Content="模组" Click="BtnSide_Click" Tag="模组" />
+                        <Button Style="{StaticResource SideBtn}" Content="资源包" Click="BtnSide_Click" Tag="资源包" />
+                        <Button Style="{StaticResource SideBtn}" Content="光影包" Click="BtnSide_Click" Tag="光影包" />
+                        <Button Style="{StaticResource SideBtn}" Content="服务器" Click="BtnSide_Click" Tag="服务器" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- 右侧：切换面板 -->
+            <Grid Grid.Column="1">
+                <!-- 概览 -->
+                <ScrollViewer x:Name="PanelOverview" VerticalScrollBarVisibility="Auto" Visibility="Visible">
+                    <StackPanel Spacing="10" MaxWidth="760" HorizontalAlignment="Stretch">
+                        <Border Style="{StaticResource Card}" Padding="14,12">
+                            <StackPanel Spacing="6">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <Grid Width="44" Height="44" CornerRadius="4">
+                                        <Border Background="#7A5230" CornerRadius="4" />
+                                        <Border Height="17" VerticalAlignment="Top" Background="#5E9C3A" CornerRadius="4,4,0,0" />
+                                    </Grid>
+                                    <StackPanel VerticalAlignment="Center" Spacing="2">
+                                        <TextBlock x:Name="TxtVersion" Text="—" FontSize="16" FontWeight="SemiBold" Foreground="#E9EDF8" />
+                                        <TextBlock Text="无附加安装" FontSize="12" Foreground="#8391B5" />
+                                    </StackPanel>
+                                </StackPanel>
+                                <TextBlock x:Name="TxtPath" Text="路径：—" FontSize="12" Foreground="#9AA6C8" TextWrapping="Wrap" />
+                                <TextBlock x:Name="TxtStats" Text="软件总启动次数：0" FontSize="12" Foreground="#9AA6C8" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 内存设置 -->
+                        <Border Style="{StaticResource Card}" Padding="16,12">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="内存分配" FontSize="14.5" FontWeight="SemiBold" Foreground="#E9EDF8" />
+                                <StackPanel Orientation="Horizontal" Spacing="14">
+                                    <RadioButton x:Name="RbGlobal" Content="跟随全局设置" GroupName="mem" IsChecked="True" Click="RbMem_Click" Foreground="#C9D3EC" />
+                                    <RadioButton x:Name="RbCustom" Content="独立设置" GroupName="mem" Click="RbMem_Click" Foreground="#C9D3EC" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <Slider x:Name="SldMem" Minimum="1024" Maximum="16384" StepFrequency="512" Width="420"
+                                            ValueChanged="SldMem_ValueChanged" IsEnabled="False" />
+                                    <TextBlock x:Name="TxtMem" Text="4096 MB" FontSize="13" Foreground="#BFD4FF"
+                                               VerticalAlignment="Center" Width="90" />
+                                </StackPanel>
+                                <TextBlock Text="独立设置仅在启动该实例时生效；全局内存可在「设置」页调整。" FontSize="11.5" Foreground="#7C88A8" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock x:Name="TxtHint" Text="" FontSize="12.5" Foreground="#8FA0C4" TextWrapping="Wrap" />
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 设置 -->
+                <ScrollViewer x:Name="PanelSettings" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Spacing="10" MaxWidth="760" HorizontalAlignment="Stretch">
+                        <Border Style="{StaticResource Card}" Padding="16,12">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="JVM 附加参数（独立）" FontSize="14.5" FontWeight="SemiBold" Foreground="#E9EDF8" />
+                                <TextBox x:Name="TxtJvm" PlaceholderText="-XX:+UseZGC 等，留空跟随全局" FontSize="13"
+                                         Background="#88202A48" BorderBrush="#38425F" CornerRadius="6" TextWrapping="Wrap" Height="64" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="TxtWidth" PlaceholderText="窗口宽（如 1280）" FontSize="13"
+                                             Background="#88202A48" BorderBrush="#38425F" CornerRadius="6" />
+                                    <TextBox x:Name="TxtHeight" Grid.Column="1" PlaceholderText="窗口高（如 720）" FontSize="13"
+                                             Background="#88202A48" BorderBrush="#38425F" CornerRadius="6" />
+                                </Grid>
+                                <Button Content="保存实例设置" Padding="16,8" CornerRadius="6" Click="BtnSaveInst_Click"
+                                        Background="#5B8CFF" BorderThickness="0" Foreground="#FFFFFF" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 修改 -->
+                <ScrollViewer x:Name="PanelModify" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Spacing="10" MaxWidth="760" HorizontalAlignment="Stretch">
+                        <TextBlock Text="附加安装（前往下载页一键安装）" FontSize="14" Foreground="#C9D3EC" Margin="2,4,0,0" />
+                        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="8"
+                                Padding="16,12" Background="#66222A48" BorderBrush="#3A4468" BorderThickness="1"
+                                Click="BtnLoader_Click" Tag="forge">
+                            <Grid>
+                                <TextBlock Text="Forge" FontSize="14.5" Foreground="#E9EDF8" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="安装 ›" FontSize="13" Foreground="#5B8CFF" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="8"
+                                Padding="16,12" Background="#66222A48" BorderBrush="#3A4468" BorderThickness="1"
+                                Click="BtnLoader_Click" Tag="fabric">
+                            <Grid>
+                                <TextBlock Text="Fabric" FontSize="14.5" Foreground="#E9EDF8" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="安装 ›" FontSize="13" Foreground="#5B8CFF" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="8"
+                                Padding="16,12" Background="#66222A48" BorderBrush="#3A4468" BorderThickness="1"
+                                Click="BtnLoader_Click" Tag="neoforge">
+                            <Grid>
+                                <TextBlock Text="NeoForge" FontSize="14.5" Foreground="#E9EDF8" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="安装 ›" FontSize="13" Foreground="#5B8CFF" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="8"
+                                Padding="16,12" Background="#66222A48" BorderBrush="#3A4468" BorderThickness="1"
+                                Click="BtnLoader_Click" Tag="optifine">
+                            <Grid>
+                                <TextBlock Text="OptiFine" FontSize="14.5" Foreground="#E9EDF8" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="安装 ›" FontSize="13" Foreground="#5B8CFF" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 导出 -->
+                <ScrollViewer x:Name="PanelExport" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Spacing="10" MaxWidth="760" HorizontalAlignment="Stretch">
+                        <Border Style="{StaticResource Card}" Padding="16,12">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="导出 / 备份实例" FontSize="14.5" FontWeight="SemiBold" Foreground="#E9EDF8" />
+                                <TextBlock Text="将版本 JSON、Jar 打包为 zip 存到游戏目录的 pcep_backups 文件夹。" FontSize="12" Foreground="#9AA6C8" TextWrapping="Wrap" />
+                                <Button Content="开始备份" Padding="16,8" CornerRadius="6" Click="BtnBackup_Click"
+                                        Background="#5B8CFF" BorderThickness="0" Foreground="#FFFFFF" FontWeight="SemiBold" />
+                                <TextBlock x:Name="TxtExportHint" Text="" FontSize="12.5" Foreground="#8FA0C4" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 资源面板（存档/截图/模组/资源包/光影包 共用） -->
+                <Grid x:Name="PanelRes" Visibility="Collapsed" RowSpacing="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock x:Name="TxtResTitle" Text="存档" FontSize="14.5" FontWeight="SemiBold" Foreground="#E9EDF8" VerticalAlignment="Center" />
+                        <Button Content="打开文件夹" Padding="12,6" CornerRadius="6" Click="BtnResOpen_Click"
+                                Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" FontSize="12.5" />
+                        <Button Content="刷新" Padding="12,6" CornerRadius="6" Click="BtnResRefresh_Click"
+                                Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" FontSize="12.5" />
+                        <Button Content="删除所选" Padding="12,6" CornerRadius="6" Click="BtnResDelete_Click"
+                                Background="#66332A48" BorderBrush="#683A46" Foreground="#FF9C9C" FontSize="12.5" />
+                    </StackPanel>
+                    <Border Grid.Row="1" Background="#88141A30" BorderBrush="#38425F" BorderThickness="1" CornerRadius="8">
+                        <ListView x:Name="ListRes" SelectionMode="Single" Padding="8">
+                            <ListView.ItemContainerStyle>
+                                <Style TargetType="ListViewItem">
+                                    <Setter Property="Background" Value="Transparent" />
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="MinHeight" Value="0" />
+                                    <Setter Property="HorizontalAlignment" Value="Stretch" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                </Style>
+                            </ListView.ItemContainerStyle>
+                        </ListView>
+                    </Border>
+                    <TextBlock x:Name="TxtResHint" Text="" Grid.Row="2" FontSize="12" Foreground="#8FA0C4" TextWrapping="Wrap" />
+                </Grid>
+
+                <!-- 服务器 -->
+                <ScrollViewer x:Name="PanelServer" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                    <StackPanel Spacing="10" MaxWidth="760" HorizontalAlignment="Stretch">
+                        <Border Style="{StaticResource Card}" Padding="16,12">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="服务器状态查询" FontSize="14.5" FontWeight="SemiBold" Foreground="#E9EDF8" />
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="TxtAddr" PlaceholderText="服务器地址，如 mc.hypixel.net" FontSize="13"
+                                             Background="#88202A48" BorderBrush="#38425F" CornerRadius="6" />
+                                    <Button Grid.Column="1" Content="查询" Padding="16,8" CornerRadius="6" Click="BtnQueryServer_Click"
+                                            Background="#5B8CFF" BorderThickness="0" Foreground="#FFFFFF" FontWeight="SemiBold" />
+                                </Grid>
+                                <TextBlock x:Name="TxtServerResult" Text="" FontSize="12.5" Foreground="#BFD4FF" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+    </Grid>
+</Page>

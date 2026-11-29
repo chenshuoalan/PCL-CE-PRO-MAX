@@ -1,0 +1,142 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+
+namespace PceCeProMax.Core
+{
+    /// <summary>
+    /// 资源安装统一入口：弹出「选择游戏版本 / 匹配文件」窗口，确认后下载到对应目录。
+    /// 下载页列表里的「安装」按钮与资源预览页共用这里。
+    /// </summary>
+    public static class ResourceInstaller
+    {
+        private sealed class FileChoice
+        {
+            public string Label { get; set; } = "";
+            public ModrinthFile File { get; set; } = new();
+        }
+
+        public static async Task InstallAsync(RowItem item, string mode, XamlRoot root, string? preferredVersion = null)
+        {
+            var versions = await AppData.Core.GetModrinthProjectVersionsAsync(item.Payload, null);
+            if (versions.Count == 0)
+                throw new Exception("该资源没有可下载的文件。");
+
+            var gameVersions = versions.SelectMany(v => v.GameVersions)
+                .Where(v => !string.IsNullOrWhiteSpace(v)).Distinct().ToList();
+            gameVersions.Sort(new VersionComparer());
+            gameVersions.Reverse();
+            if (gameVersions.Count == 0) gameVersions.Add("任意");
+
+            var file = await ChooseFileAsync(item.Title, versions, gameVersions, root, preferredVersion);
+            if (file is null) return;   // 用户取消
+
+            switch (mode)
+            {
+                case "modpack":
+                {
+                    var mp = Path.Combine(AppData.Core.Root, file.FileName);
+                    AppData.Log($"下载整合包 {file.FileName} ...");
+                    await AppData.Core.DownloadModrinthFileAsync(file, "");
+                    await AppData.Core.InstallModpackAsync(mp);
+                    try { File.Delete(mp); } catch { }
+                    break;
+                }
+                case "mod":
+                    await AppData.Core.DownloadModrinthFileAsync(file, "mods"); break;
+                case "resourcepack":
+                    await AppData.Core.DownloadModrinthFileAsync(file, "resourcepacks"); break;
+                case "shader":
+                    await AppData.Core.DownloadModrinthFileAsync(file, "shaderpacks"); break;
+                case "datapack":
+                    await AppData.Core.DownloadModrinthFileAsync(file, "datapacks"); break;
+                default:
+                    throw new Exception("未知的资源类型：" + mode);
+            }
+            AppData.Log($"√ 已安装 {item.Title}（{file.FileName}，MC {string.Join("/", file.GameVersions)}）");
+        }
+
+        private static async Task<ModrinthFile?> ChooseFileAsync(
+            string title, List<ModrinthFile> versions, List<string> gameVersions, XamlRoot root, string? preferred)
+        {
+            var dialog = new ContentDialog
+            {
+                Title = "安装 " + title,
+                PrimaryButtonText = "安装",
+                CloseButtonText = "取消",
+                XamlRoot = root
+            };
+
+            var panel = new StackPanel { Spacing = 10 };
+            panel.Children.Add(new TextBlock
+            {
+                Text = "请选择与你的游戏匹配的版本，其它版本的文件不会显示。",
+                TextWrapping = TextWrapping.Wrap,
+                Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 154, 166, 200)),
+                FontSize = 13
+            });
+
+            var cmbGame = new ComboBox { Header = "游戏版本", Width = 360, MinWidth = 360 };
+            var cmbFile = new ComboBox { Header = "匹配的文件", Width = 460, MinWidth = 460, DisplayMemberPath = "Label" };
+            foreach (var g in gameVersions) cmbGame.Items.Add(g);
+            cmbGame.SelectedItem = preferred is not null && gameVersions.Contains(preferred)
+                ? preferred : gameVersions[0];
+
+            void RefreshFiles()
+            {
+                var gv = cmbGame.SelectedItem as string ?? "任意";
+                var choices = versions
+                    .Where(v => gv == "任意" || v.GameVersions.Count == 0 || v.GameVersions.Contains(gv))
+                    .Select(v => new FileChoice
+                    {
+                        Label = string.IsNullOrWhiteSpace(v.VersionNumber)
+                            ? v.VersionName + " · " + v.FileName
+                            : v.VersionNumber + " · " + v.FileName,
+                        File = v
+                    }).ToList();
+                cmbFile.ItemsSource = choices;
+                if (choices.Count > 0) cmbFile.SelectedIndex = 0;
+            }
+
+            cmbGame.SelectionChanged += (_, _) => { if (cmbFile is not null) RefreshFiles(); };
+            RefreshFiles();
+            panel.Children.Add(cmbGame);
+            panel.Children.Add(cmbFile);
+            if (cmbFile.Items.Count == 0)
+                panel.Children.Add(new TextBlock { Text = "该版本下没有可用文件，请换一个游戏版本。", FontSize = 12 });
+            dialog.Content = panel;
+
+            var result = await dialog.ShowAsync();
+            return result == ContentDialogResult.Primary
+                ? (cmbFile.SelectedItem as FileChoice)?.File
+                : null;
+        }
+
+        /// <summary>按数字段比较 Minecraft 版本号（1.21 &gt; 1.9）。</summary>
+        private sealed class VersionComparer : IComparer<string>
+        {
+            public int Compare(string? x, string? y)
+            {
+                if (x is null) return y is null ? 0 : -1;
+                if (y is null) return 1;
+                var a = Segments(x);
+                var b = Segments(y);
+                for (var i = 0; i < 3; i++)
+                {
+                    var c = a[i].CompareTo(b[i]);
+                    if (c != 0) return c;
+                }
+                return string.Compare(x, y, StringComparison.OrdinalIgnoreCase);
+            }
+
+            private static int[] Segments(string v)
+            {
+                var parts = v.Split(new[] { '.', '-', '_' }, StringSplitOptions.RemoveEmptyEntries);
+                var result = new int[3];
+                for (var i = 0; i < result.Length && i < parts.Length; i++)
+                    result[i] = int.TryParse(parts[i], out var n) ? n : 0;
+                return result;
+            }
+        }
+    }
+}

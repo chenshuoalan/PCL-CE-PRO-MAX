@@ -1,0 +1,52 @@
+<Page
+    x:Class="PceCeProMax.Pages.ResourceDetailPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer>
+        <StackPanel Padding="28,22" MaxWidth="920" HorizontalAlignment="Left" Spacing="14">
+            <Border Background="#88141A30" BorderBrush="#38425F" BorderThickness="1"
+                    CornerRadius="10" Padding="20">
+                <Grid ColumnSpacing="18">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="72" Height="72" CornerRadius="8" Background="#66222A48"
+                            BorderBrush="#3A4468" BorderThickness="1" VerticalAlignment="Top">
+                        <Image x:Name="ImgIcon" Stretch="Uniform" Margin="6" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="8">
+                        <TextBlock x:Name="TxtTitle" FontSize="24" FontWeight="SemiBold" Foreground="#E9EDF8"
+                                   TextWrapping="Wrap" />
+                        <TextBlock x:Name="TxtMeta" FontSize="13" Foreground="#9AA6C8" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <Button x:Name="BtnInstall" Content="安装" Style="{StaticResource AccentButtonStyle}"
+                                    Padding="22,8" Click="BtnInstall_Click" />
+                            <Button x:Name="BtnOpen" Content="打开 Modrinth 页面" Padding="18,8"
+                                    Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC"
+                                    Click="BtnOpen_Click" />
+                        </StackPanel>
+                        <TextBlock x:Name="TxtStatus" FontSize="12.5" Foreground="#9AA6C8" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Border Background="#88141A30" BorderBrush="#38425F" BorderThickness="1"
+                    CornerRadius="10" Padding="20">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="支持的游戏版本" FontSize="16" FontWeight="SemiBold" Foreground="#E9EDF8" />
+                    <TextBlock x:Name="TxtVersions" FontSize="13" Foreground="#9AA6C8" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            <Border Background="#88141A30" BorderBrush="#38425F" BorderThickness="1"
+                    CornerRadius="10" Padding="20">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="项目介绍" FontSize="16" FontWeight="SemiBold" Foreground="#E9EDF8" />
+                    <TextBlock x:Name="TxtBody" FontSize="13.5" Foreground="#C9D3EC" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</Page>
