@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -300,18 +301,24 @@ namespace PceCeProMax.Core
 
                     if (lib.Downloads is not null)
                     {
-                        if (lib.Downloads.TryGetValue("artifact", out var art) && art is not null && !string.IsNullOrEmpty(art.Url))
+                        var art = lib.Artifact;
+                        if (art is not null && !string.IsNullOrEmpty(art.Url))
                         {
                             var artPath = Path.Combine(libsDir, art.Path ?? NameToPath(lib.Name));
                             await DownloadToFileAsync(art.Url, artPath, art.Sha1);
                         }
-                        if (lib.Natives?.Windows is not null &&
-                            lib.Downloads.TryGetValue(lib.Natives.Windows, out var nat) && nat is not null &&
-                            !string.IsNullOrEmpty(nat.Url))
+
+                        // 旧版 natives：在 downloads.classifiers 里（如 LWJGL 2.9.0 的 natives-windows），
+                        // 必须下载并解压到 natives 目录，否则报 no lwjgl in java.library.path
+                        if (lib.Natives?.Windows is not null)
                         {
-                            var natPath = Path.Combine(libsDir, nat.Path ?? (NameToPath(lib.Name, lib.Natives.Windows)));
-                            await DownloadToFileAsync(nat.Url, natPath, nat.Sha1);
-                            ExtractNatives(natPath, nativesDir);
+                            var nat = lib.GetClassifier(lib.Natives.Windows);
+                            if (nat is not null && !string.IsNullOrEmpty(nat.Url))
+                            {
+                                var natPath = Path.Combine(libsDir, nat.Path ?? NameToPath(lib.Name, lib.Natives.Windows));
+                                await DownloadToFileAsync(nat.Url, natPath, nat.Sha1);
+                                ExtractNatives(natPath, nativesDir);
+                            }
                         }
                     }
                     else if (!string.IsNullOrEmpty(lib.Url) && !string.IsNullOrEmpty(lib.Name))
@@ -479,12 +486,12 @@ namespace PceCeProMax.Core
                 foreach (var lib in vj.Libraries)
                 {
                     if (!RulesAllow(lib.Rules)) continue;
-                    if (lib.Downloads is not null &&
-                        lib.Downloads.TryGetValue("artifact", out var art) &&
-                        !string.IsNullOrEmpty(art?.Path))
-                        cp.Add(Path.Combine(libsDir, art.Path));
+                    var cpArt = lib.Artifact;
+                    if (cpArt is not null && !string.IsNullOrEmpty(cpArt.Path))
+                        cp.Add(Path.Combine(libsDir, cpArt.Path));
                 }
             cp.Add(Path.Combine(versionDir, versionId + ".jar"));
+            var classpath = string.Join(";", cp);
 
             var accToken = string.IsNullOrEmpty(acc.AccessToken) ? "0" : acc.AccessToken;
             var vars = new Dictionary<string, string>
@@ -495,7 +502,8 @@ namespace PceCeProMax.Core
                 ["auth_session"] = accToken,
                 ["auth_xuid"] = "0",
                 ["clientid"] = "0",
-                ["user_type"] = acc.Type == "offline" ? "legacy" : "msa",
+                // 第三方 Yggdrasil 账号在游戏内按 mojang 类型处理；微软正版为 msa；离线为 legacy
+                ["user_type"] = acc.Type == "offline" ? "legacy" : (acc.Type == "thirdparty" ? "mojang" : "msa"),
                 ["user_properties"] = "{}",
                 ["version_name"] = versionId,
                 ["version_type"] = vj.Type ?? "release",
@@ -504,6 +512,7 @@ namespace PceCeProMax.Core
                 ["assets_index_name"] = vj.AssetIndex?.Id ?? "legacy",
                 ["natives_directory"] = nativesDir,
                 ["library_directory"] = libsDir,
+                ["classpath"] = classpath,          // 供新版 version.json 的 ${classpath} 使用
                 ["classpath_separator"] = ";",
                 ["launcher_name"] = "PCE CE Pro Max",
                 ["launcher_version"] = "1.0.0"
@@ -536,7 +545,21 @@ namespace PceCeProMax.Core
                     CollectArg(el, jvmArgs);
             }
 
-            return (gameArgs.Select(Sub).ToList(), jvmArgs.Select(Sub).ToList());
+            var finalGameArgs = gameArgs.Select(Sub).ToList();
+            var finalJvmArgs = jvmArgs.Select(Sub).ToList();
+
+            // 老版本 version.json 只有 minecraftArguments、没有 arguments.jvm，因此不会自带 -cp。
+            // 不补 classpath 的话 java 会报 ClassNotFoundException（如 rd-132211 的 RubyDung）。
+            bool hasClasspath = finalJvmArgs.Any(a =>
+                a == "-cp" || a == "-classpath" ||
+                a.StartsWith("-Djava.class.path=", StringComparison.OrdinalIgnoreCase));
+            if (!hasClasspath)
+            {
+                finalJvmArgs.Add("-cp");
+                finalJvmArgs.Add(classpath);
+            }
+
+            return (finalGameArgs, finalJvmArgs);
         }
 
         private void CollectArg(JsonElement el, List<string> into)
@@ -604,21 +627,60 @@ namespace PceCeProMax.Core
 
             string? best = null;
             int bestMajor = int.MinValue;
+            string? okJava = null; int okMajor = int.MaxValue;   // 满足要求里版本最低的（最保险）
+            string? lowJava = null; int lowMajor = int.MinValue; // 都不满足时，退回最高的
             foreach (var c in candidates.Distinct())
             {
                 var major = GetJavaMajor(c);
                 log($"发现 Java：{c}（major {major}）");
-                if (major > bestMajor) { bestMajor = major; best = c; }
+                if (major < 0) continue;
+                if (major >= minMajor)
+                {
+                    if (major < okMajor) { okMajor = major; okJava = c; }
+                }
+                else if (major > lowMajor) { lowMajor = major; lowJava = c; }
             }
 
+            best = okJava ?? lowJava;
+            bestMajor = okJava is not null ? okMajor : lowMajor;
+
             if (best is null) return null;
-            if (bestMajor < minMajor)
+            if (okJava is null)
                 log($"警告：找到的最高 Java 版本为 {bestMajor}，低于此版本需要的 Java {minMajor}，游戏可能无法启动。请在「设置」中指定 Java 17/21 路径。");
             return best;
         }
 
+        [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hAfter, int x, int y, int cx, int cy, uint flags);
+
+        private static readonly IntPtr HWND_TOPMOST = new(-1);
+        private static readonly IntPtr HWND_NOTOPMOST = new(-2);
+        private const uint SWP_NOMOVE = 0x0002, SWP_NOSIZE = 0x0001, SWP_SHOWWINDOW = 0x0040;
+
         private static int GetJavaMajor(string exe)
         {
+            // 1) 首选读 JDK 自带的 release 文件（JAVA_VERSION="21.0.10"），
+            //    不依赖子进程输出，避免 -version 解析失败被误判为 -1。
+            try
+            {
+                var home = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(exe) ?? "", ".."));
+                var release = Path.Combine(home, "release");
+                if (File.Exists(release))
+                {
+                    foreach (var line in File.ReadLines(release))
+                    {
+                        var m = Regex.Match(line, "^JAVA_VERSION=\"?(\\d+)(?:\\.(\\d+))?");
+                        if (!m.Success) continue;
+                        int v1 = int.Parse(m.Groups[1].Value);
+                        if (v1 == 1 && m.Groups[2].Success) return int.Parse(m.Groups[2].Value); // 1.8 -> 8
+                        return v1;
+                    }
+                }
+            }
+            catch { }
+
+            // 2) 回退：执行 java -version 解析输出
             try
             {
                 var psi = new ProcessStartInfo(exe, "-version")
@@ -630,7 +692,6 @@ namespace PceCeProMax.Core
                 };
                 using var p = Process.Start(psi);
                 if (p is null) return -1;
-                // 新版 JDK 的 -version 可能写到 stdout，两边都读，避免误判为 -1
                 var errTask = p.StandardError.ReadToEndAsync();
                 var outTask = p.StandardOutput.ReadToEndAsync();
                 p.WaitForExit(10000);
@@ -737,6 +798,31 @@ namespace PceCeProMax.Core
             _settings.LaunchCount++;
             _settings.Save();
             _log($"游戏已启动（PID {p.Id}），账号：{acc.Name}（{acc.TypeLabel}）");
+
+            // 游戏窗口通常晚于进程创建几秒出现，且可能被启动器压在后面。
+            // 后台轮询主窗口句柄，出现后自动还原并置前，避免用户以为“没弹出窗口”。
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    for (int i = 0; i < 120; i++)
+                    {
+                        await Task.Delay(500);
+                        if (p.HasExited) return;
+                        p.Refresh();
+                        var h = p.MainWindowHandle;
+                        if (h == IntPtr.Zero) continue;
+                        ShowWindow(h, 9);            // SW_RESTORE：还原被最小化的窗口
+                        // 先临时置顶抢焦点，再取消置顶，避免被启动器或其他窗口压住
+                        SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+                        SetForegroundWindow(h);
+                        SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
+                        _log("已将游戏窗口置于前台。");
+                        return;
+                    }
+                }
+                catch { /* 置前失败不影响游戏本身 */ }
+            });
 
             // 启动后命令
             if (!string.IsNullOrWhiteSpace(_settings.PostLaunchCommand))

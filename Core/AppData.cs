@@ -11,8 +11,12 @@ namespace PceCeProMax
 
         public static LauncherCore Core => _core ??= new LauncherCore(Settings, Log);
 
-        /// <summary>当前选中的游戏实例（版本 ID）。</summary>
-        public static string SelectedVersion { get; set; } = "";
+        /// <summary>当前选中的游戏实例（版本 ID），会持久化到 config.json。</summary>
+        public static string SelectedVersion
+        {
+            get => Settings.SelectedVersion;
+            set => Settings.SelectedVersion = value ?? "";
+        }
 
         /// <summary>启动页点击「登录」后置位：账号页加载后自动发起微软登录并打开浏览器。</summary>
         public static bool AutoStartMicrosoftLogin { get; set; }

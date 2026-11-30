@@ -24,6 +24,9 @@ namespace PceCeProMax.Core
         /// </summary>
         public string MsaClientId { get; set; } = "";
 
+        /// <summary>上次选中的游戏版本（实例 ID），启动时恢复，避免每次都挑错版本。</summary>
+        public string SelectedVersion { get; set; } = "";
+
         /// <summary>已保存的账号（离线 / 微软正版 / 第三方）。</summary>
         public List<AccountItem> Accounts { get; set; } = new();
 

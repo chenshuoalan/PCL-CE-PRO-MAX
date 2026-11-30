@@ -39,7 +39,14 @@
                             Background="#20263A" BorderThickness="0" Padding="0"
                             HorizontalAlignment="Center" Click="BtnProfile_Click"
                             ToolTipService.ToolTip="账号设置（微软正版 / 第三方 / 离线登录）">
-                        <FontIcon Glyph="&#xE77B;" FontSize="22" Foreground="#8FAAFF" />
+                        <Grid Width="52" Height="52">
+                            <!-- 默认人形占位图标；拿到皮肤头像后隐藏 -->
+                            <FontIcon x:Name="IconProfile" Glyph="&#xE77B;" FontSize="22" Foreground="#8FAAFF" />
+                            <!-- 玩家头像：直接用裁剪好的 64×64 头部图，避免布局裁剪带来的偏移问题 -->
+                            <Image x:Name="ImgAvatar" Width="52" Height="52" Stretch="UniformToFill"
+                                   Visibility="Collapsed" />
+                            <Border CornerRadius="9" BorderThickness="1" BorderBrush="#2A3150" />
+                        </Grid>
                     </Button>
                     <TextBlock x:Name="TxtAccountName" Text="Steve（离线）" FontSize="12.5"
                                Foreground="#C7CCE0" HorizontalAlignment="Center" />
@@ -138,7 +145,10 @@
                                Text="🚀 下载默认走 BMCLAPI 国内镜像，游戏启动全自动解析依赖。首次使用请在「账号」中创建档案，在「设置」中调整内存与 Java 路径。"
                                FontSize="14" Foreground="#DDE3F5" TextWrapping="Wrap" LineHeight="26" />
                     <TextBlock Margin="0,14,0,0"
-                               Text="💬 遇到问题可在「工具」中查看启动日志。祝你游戏愉快！"
+                               Text="⚠ 遇到 BUG 请勿向 PCL 或 PCL CE 官方投诉，请到本项目的 GitHub 仓库反馈：github.com/chenshuoalan/PCL-CE-PRO-MAX/issues"
+                               FontSize="14" Foreground="#FFD9A0" TextWrapping="Wrap" LineHeight="26" />
+                    <TextBlock Margin="0,14,0,0"
+                               Text="💬 遇到问题可在「工具」中查看启动日志，反馈时请把日志内容一并附上。祝你游戏愉快！"
                                FontSize="14" Foreground="#DDE3F5" TextWrapping="Wrap" LineHeight="26" />
                 </StackPanel>
             </Border>

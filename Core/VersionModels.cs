@@ -44,9 +44,42 @@ namespace PceCeProMax.Core
         public string? Name { get; set; }
         public string? Url { get; set; }
         public string? Sha1 { get; set; }
-        public Dictionary<string, DownloadRef>? Downloads { get; set; }
+        /// <summary>原始 downloads 节点：可能是 artifact，也可能是旧版的 classifiers（natives）。</summary>
+        public Dictionary<string, JsonElement>? Downloads { get; set; }
         public List<RuleInfo>? Rules { get; set; }
         public NativesInfo? Natives { get; set; }
+
+        private static readonly JsonSerializerOptions _opt = new() { PropertyNameCaseInsensitive = true };
+
+        /// <summary>downloads.artifact —— 普通库 jar。</summary>
+        public DownloadRef? Artifact
+        {
+            get
+            {
+                if (Downloads is null || !Downloads.TryGetValue("artifact", out var e)) return null;
+                if (e.ValueKind != JsonValueKind.Object) return null;
+                try { return e.Deserialize<DownloadRef>(_opt); } catch { return null; }
+            }
+        }
+
+        /// <summary>downloads.classifiers —— 旧版 natives 放在这里（如 natives-windows）。</summary>
+        public Dictionary<string, DownloadRef>? Classifiers
+        {
+            get
+            {
+                if (Downloads is null || !Downloads.TryGetValue("classifiers", out var e)) return null;
+                if (e.ValueKind != JsonValueKind.Object) return null;
+                try { return e.Deserialize<Dictionary<string, DownloadRef>>(_opt); } catch { return null; }
+            }
+        }
+
+        /// <summary>按 classifier 名称（如 natives-windows）取下载引用。</summary>
+        public DownloadRef? GetClassifier(string? classifier)
+        {
+            if (string.IsNullOrEmpty(classifier)) return null;
+            var cls = Classifiers;
+            return cls is not null && cls.TryGetValue(classifier, out var r) ? r : null;
+        }
     }
 
     public sealed class NativesInfo

@@ -59,7 +59,7 @@ namespace PceCeProMax.Pages
 
         private void BtnBack_Click(object sender, RoutedEventArgs e) => AppData.Win.SelectNav("launch");
 
-        private void BtnSaveMsaClientId_Click(object sender, RoutedEventArgs e)
+        private async void BtnSaveMsaClientId_Click(object sender, RoutedEventArgs e)
         {
             var id = TxtMsaClientId.Text.Trim();
             if (id.Length > 0 && !Guid.TryParse(id, out _))
@@ -67,11 +67,20 @@ namespace PceCeProMax.Pages
                 Hint("× Client ID 格式不正确，应为 xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx。");
                 return;
             }
+
+            // 保存前先向微软申请一次设备码，确认这个应用真的能用，避免存下无效 ID 导致登录全废
+            var (ok, message) = await AuthService.CheckClientIdAsync(id);
+            if (!ok)
+            {
+                Hint("× 未保存：" + message);
+                return;
+            }
+
             AppData.Settings.MsaClientId = id;
             AppData.Settings.Save();
             Hint(string.IsNullOrEmpty(id)
                 ? "√ 已恢复使用内置公共 Client ID（授权页显示 Prism Launcher）。"
-                : "√ 已保存 Client ID，下次登录时微软授权页将显示该应用注册的名称。");
+                : "√ 已保存并验证通过，下次登录时微软授权页将显示该应用注册的名称。");
         }
 
         private void Hint(string s) => TxtHint.Text = s;
@@ -130,6 +139,11 @@ namespace PceCeProMax.Pages
                 _msLogin = await AuthService.BeginMicrosoftLoginAsync();
                 MsCodePanel.Visibility = Visibility.Visible;
                 TxtMsCode.Text = _msLogin.UserCode;
+                if (!string.IsNullOrEmpty(_msLogin.Notice))
+                {
+                    TxtMsHint.Text = _msLogin.Notice;
+                    AppData.Log(_msLogin.Notice);
+                }
                 Hint($"已打开内嵌登录窗口，请输入代码 {_msLogin.UserCode}；登录后本窗口会自动关闭。");
                 AppData.Log("微软正版登录：已打开内嵌 WebView2 登录窗口，等待授权…");
 

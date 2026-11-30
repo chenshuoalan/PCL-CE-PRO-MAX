@@ -12,6 +12,8 @@ namespace PceCeProMax.Core
         public string AccessToken { get; set; } = "";
         public string RefreshToken { get; set; } = "";  // 仅微软账号
         public string AuthServer { get; set; } = "";    // 仅第三方 Yggdrasil 服务器
+        /// <summary>登录时实际使用的微软 Client ID（刷新令牌必须用同一个，否则会 invalid_grant）。</summary>
+        public string MsaClientId { get; set; } = "";
         public DateTime ExpiresAt { get; set; } = DateTime.MinValue;
 
         public string Id => Uuid.Length > 0 ? Uuid : Name;
@@ -73,27 +75,104 @@ namespace PceCeProMax.Core
             public string VerifyUrl { get; set; } = "";
             public string DeviceCode { get; set; } = "";
             public int Interval { get; set; } = 5;
+            /// <summary>本次设备码使用的 Client ID（轮询时必须一致）。</summary>
+            public string ClientId { get; set; } = "";
+            /// <summary>非空表示发生过 Client ID 自动回退，需要提示用户。</summary>
+            public string Notice { get; set; } = "";
         }
 
-        public static async Task<DeviceLogin> BeginMicrosoftLoginAsync()
+        /// <summary>申请设备码。只返回原始 JSON，便于上层判断 Client ID 是否有效。</summary>
+        private static async Task<string> RequestDeviceCodeJsonAsync(string clientId)
         {
             var resp = await Http.PostAsync(
                 "https://login.microsoftonline.com/consumers/oauth2/v2.0/devicecode",
                 new FormUrlEncodedContent(new Dictionary<string, string>
                 {
-                    ["client_id"] = MsaClientId,
+                    ["client_id"] = clientId,
                     ["scope"] = "XboxLive.signin offline_access"
                 }));
-            var json = await resp.Content.ReadAsStringAsync();
+            return await resp.Content.ReadAsStringAsync();
+        }
+
+        /// <summary>响应是否表示「Client ID 本身无效/不存在」。</summary>
+        private static bool IsInvalidClient(string json) =>
+            json.Contains("AADSTS700016") ||     // 应用在目录中不存在（ID 填错或未注册）
+            json.Contains("unauthorized_client") ||
+            json.Contains("invalid_client") ||
+            json.Contains("AADSTS70011");        // scope 被该应用拒绝
+
+        /// <summary>校验一个 Client ID 是否真的能向微软申请设备码（用于保存前检查）。</summary>
+        public static async Task<(bool Ok, string Message)> CheckClientIdAsync(string clientId)
+        {
+            clientId = clientId.Trim();
+            if (clientId.Length > 0 && !Guid.TryParse(clientId, out _))
+                return (false, "Client ID 格式不正确，应为 xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx。");
+            try
+            {
+                var json = await RequestDeviceCodeJsonAsync(clientId.Length == 0 ? DefaultMsaClientId : clientId);
+                if (IsInvalidClient(json))
+                    return (false, "微软服务器上没有这个应用：该 Client ID 不存在或不允许个人账号登录。请确认是在「应用注册」里复制的「应用程序(客户端) ID」。");
+                if (!json.Contains("device_code"))
+                    return (false, "微软返回异常：" + ShortError(json));
+                return (true, "");
+            }
+            catch (Exception ex)
+            {
+                return (false, "网络请求失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>从微软的 JSON 错误里提取可读信息（优先 error_description 的首句）。</summary>
+        private static string ShortError(string json)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var desc = doc.RootElement.TryGetProperty("error_description", out var ed) ? ed.GetString() : null;
+                if (!string.IsNullOrWhiteSpace(desc))
+                {
+                    var s = desc.Replace("\r", " ").Replace("\n", " ");
+                    var cut = s.IndexOf("Trace ID", StringComparison.OrdinalIgnoreCase);
+                    if (cut > 0) s = s[..cut];
+                    if (json.Contains("AADSTS700016"))
+                        return "Client ID 无效：微软服务器上不存在该应用（AADSTS700016）。请在下方清空 Client ID，改用内置公共 ID。";
+                    return s.Trim();
+                }
+                if (doc.RootElement.TryGetProperty("error", out var er)) return er.GetString() ?? json;
+            }
+            catch { }
+            return json.Length > 300 ? json[..300] : json;
+        }
+
+        public static async Task<DeviceLogin> BeginMicrosoftLoginAsync()
+        {
+            var clientId = MsaClientId;
+            var json = await RequestDeviceCodeJsonAsync(clientId);
+            var notice = "";
+
+            // 自定义 Client ID 无效时自动回退到内置公共 ID，避免用户被卡死在登录入口
+            if (IsInvalidClient(json) && clientId != DefaultMsaClientId)
+            {
+                var retry = await RequestDeviceCodeJsonAsync(DefaultMsaClientId);
+                if (!IsInvalidClient(retry))
+                {
+                    json = retry;
+                    clientId = DefaultMsaClientId;
+                    notice = "⚠ 你填写的微软 Client ID 在微软服务器上不存在，已自动改用内置公共 ID 登录。建议把设置里的 Client ID 清空。";
+                }
+            }
+
             using var doc = JsonDocument.Parse(json);
             if (!doc.RootElement.TryGetProperty("device_code", out var dc))
-                throw new Exception("微软登录服务请求失败：" + json);
+                throw new Exception("微软登录服务请求失败：" + ShortError(json));
             return new DeviceLogin
             {
                 UserCode = doc.RootElement.GetProperty("user_code").GetString() ?? "",
                 VerifyUrl = doc.RootElement.TryGetProperty("verification_uri", out var vu) ? vu.GetString() ?? "" : "https://www.microsoft.com/link",
                 DeviceCode = dc.GetString() ?? "",
-                Interval = doc.RootElement.TryGetProperty("interval", out var iv) ? iv.GetInt32() : 5
+                Interval = doc.RootElement.TryGetProperty("interval", out var iv) ? iv.GetInt32() : 5,
+                ClientId = clientId,
+                Notice = notice
             };
         }
 
@@ -104,7 +183,8 @@ namespace PceCeProMax.Core
                 "https://login.microsoftonline.com/consumers/oauth2/v2.0/token",
                 new FormUrlEncodedContent(new Dictionary<string, string>
                 {
-                    ["client_id"] = MsaClientId,
+                    // 必须与申请设备码时使用的 Client ID 完全一致
+                    ["client_id"] = string.IsNullOrWhiteSpace(login.ClientId) ? MsaClientId : login.ClientId,
                     ["grant_type"] = "urn:ietf:params:oauth:grant-type:device_code",
                     ["device_code"] = login.DeviceCode
                 }));
@@ -114,26 +194,28 @@ namespace PceCeProMax.Core
             {
                 var code = err.GetString();
                 if (code == "authorization_pending" || code == "slow_down") return null;
-                throw new Exception("微软登录失败：" + (doc.RootElement.TryGetProperty("error_description", out var ed) ? ed.GetString() : code));
+                throw new Exception("微软登录失败：" + ShortError(json));
             }
 
             var msaAccessToken = doc.RootElement.GetProperty("access_token").GetString() ?? "";
             var refreshToken = doc.RootElement.TryGetProperty("refresh_token", out var rt) ? rt.GetString() ?? "" : "";
             var expiresIn = doc.RootElement.TryGetProperty("expires_in", out var ei) ? ei.GetInt64() : 86400;
-            return await FinishMicrosoftLoginAsync(msaAccessToken, refreshToken, expiresIn);
+            var usedClientId = string.IsNullOrWhiteSpace(login.ClientId) ? MsaClientId : login.ClientId;
+            return await FinishMicrosoftLoginAsync(msaAccessToken, refreshToken, expiresIn, usedClientId);
         }
 
         /// <summary>MSA token → XBL → XSTS → Minecraft → Profile。</summary>
-        private static async Task<AccountItem> FinishMicrosoftLoginAsync(string msaToken, string refreshToken, long expiresIn)
+        private static async Task<AccountItem> FinishMicrosoftLoginAsync(string msaToken, string refreshToken, long expiresIn, string clientId = "")
         {
-            // 1. XBL
+            // 1. XBL —— RelyingParty 必须是 http://auth.xboxlive.com（不是 http://xboxlive.com，后者返回 400）
             var xblJson = await PostJsonAsync("https://user.auth.xboxlive.com/user/authenticate",
-                $$"""{"Properties":{"AuthMethod":"RPS","SiteName":"user.auth.xboxlive.com","RpsTicket":"d={{msaToken}}"},"RelyingParty":"http://xboxlive.com","TokenType":"JWT"}""");
+                $$"""{"Properties":{"AuthMethod":"RPS","SiteName":"user.auth.xboxlive.com","RpsTicket":"d={{msaToken}}"},"RelyingParty":"http://auth.xboxlive.com","TokenType":"JWT"}""");
             var xblToken = xblJson.RootElement.GetProperty("Token").GetString() ?? "";
 
-            // 2. XSTS
-            var xstsJson = await PostJsonAsync("https://xsts.auth.xboxlive.com/authorize",
-                $$"""{"Properties":{"SandboxId":"RETAIL","UserTokens":["{{xblToken}}"]},"RelyingParty":"http://xboxlive.com","TokenType":"JWT"}""");
+            // 2. XSTS —— 路径是 /xsts/authorize（不是 /authorize，后者 404）；
+            //    RelyingParty 必须是 rp://api.minecraftservices.com/ 才能用于 Minecraft
+            var xstsJson = await PostJsonAsync("https://xsts.auth.xboxlive.com/xsts/authorize",
+                $$"""{"Properties":{"SandboxId":"RETAIL","UserTokens":["{{xblToken}}"]},"RelyingParty":"rp://api.minecraftservices.com/","TokenType":"JWT"}""");
             var xstsToken = xstsJson.RootElement.GetProperty("Token").GetString() ?? "";
             var uhs = xstsJson.RootElement.GetProperty("DisplayClaims")
                 .GetProperty("xui")[0].GetProperty("uhs").GetString() ?? "";
@@ -161,6 +243,7 @@ namespace PceCeProMax.Core
                 Uuid = uuid,
                 AccessToken = mcToken,
                 RefreshToken = refreshToken,
+                MsaClientId = clientId,
                 ExpiresAt = DateTime.UtcNow.AddSeconds(Math.Min(expiresIn, 86400))
             };
         }
@@ -169,16 +252,31 @@ namespace PceCeProMax.Core
         public static async Task RefreshMicrosoftAsync(AccountItem acc)
         {
             if (string.IsNullOrEmpty(acc.RefreshToken)) throw new Exception("该账号缺少刷新令牌，请重新登录。");
-            var resp = await Http.PostAsync(
-                "https://login.microsoftonline.com/consumers/oauth2/v2.0/token",
-                new FormUrlEncodedContent(new Dictionary<string, string>
-                {
-                    ["client_id"] = MsaClientId,
-                    ["grant_type"] = "refresh_token",
-                    ["refresh_token"] = acc.RefreshToken,
-                    ["scope"] = "XboxLive.signin offline_access"
-                }));
-            var json = await resp.Content.ReadAsStringAsync();
+
+            // 刷新令牌绑定签发它的 Client ID：优先用登录时记录的那个，
+            // 老账号没记录时用当前设置；两者都失败再回退内置公共 ID。
+            var candidates = new List<string>();
+            if (!string.IsNullOrWhiteSpace(acc.MsaClientId)) candidates.Add(acc.MsaClientId);
+            if (!candidates.Contains(MsaClientId)) candidates.Add(MsaClientId);
+            if (!candidates.Contains(DefaultMsaClientId)) candidates.Add(DefaultMsaClientId);
+
+            var resp = default(HttpResponseMessage);
+            var json = "";
+            foreach (var cid in candidates)
+            {
+                resp = await Http.PostAsync(
+                    "https://login.microsoftonline.com/consumers/oauth2/v2.0/token",
+                    new FormUrlEncodedContent(new Dictionary<string, string>
+                    {
+                        ["client_id"] = cid,
+                        ["grant_type"] = "refresh_token",
+                        ["refresh_token"] = acc.RefreshToken,
+                        ["scope"] = "XboxLive.signin offline_access"
+                    }));
+                json = await resp.Content.ReadAsStringAsync();
+                if (!IsInvalidClient(json)) { acc.MsaClientId = cid; break; }
+            }
+
             using var doc = JsonDocument.Parse(json);
             if (doc.RootElement.TryGetProperty("error", out var err))
                 throw new Exception("刷新登录失败，请重新登录微软账号：" + err.GetString());
@@ -186,7 +284,7 @@ namespace PceCeProMax.Core
             if (doc.RootElement.TryGetProperty("refresh_token", out var rt))
                 acc.RefreshToken = rt.GetString() ?? acc.RefreshToken;
             var expiresIn = doc.RootElement.TryGetProperty("expires_in", out var ei) ? ei.GetInt64() : 86400;
-            var fresh = await FinishMicrosoftLoginAsync(msaToken, acc.RefreshToken, expiresIn);
+            var fresh = await FinishMicrosoftLoginAsync(msaToken, acc.RefreshToken, expiresIn, acc.MsaClientId);
             acc.AccessToken = fresh.AccessToken;
             acc.ExpiresAt = fresh.ExpiresAt;
             if (!string.IsNullOrEmpty(fresh.Name)) acc.Name = fresh.Name;
@@ -216,7 +314,9 @@ namespace PceCeProMax.Core
             var resp = await Http.PostAsync(serverUrl + "/authserver/authenticate",
                 new StringContent(JsonSerializer.Serialize(new
                 {
-                    agent = new { name = "MinecraftLauncher", version = 1 },
+                    // 注意：Yggdrasil 规范要求 agent.name 必须严格等于 "Minecraft"，
+                    // 否则服务端（如 LittleSkin）会返回 400 IllegalArgumentException。
+                    agent = new { name = "Minecraft", version = 1 },
                     username = email.Trim(),
                     password,
                     clientToken = "pcep-promax"
@@ -233,7 +333,8 @@ namespace PceCeProMax.Core
             {
                 Type = "thirdparty",
                 Name = prof.GetProperty("name").GetString() ?? "",
-                Uuid = prof.GetProperty("id").GetString() ?? "",
+                // Yggdrasil 返回的 id 通常为 32 位无连字符，启动游戏需要标准连字符格式
+                Uuid = FormatUuid(prof.GetProperty("id").GetString() ?? ""),
                 AccessToken = token,
                 AuthServer = serverUrl,
                 ExpiresAt = DateTime.UtcNow.AddHours(24)
@@ -244,10 +345,48 @@ namespace PceCeProMax.Core
 
         private static async Task<JsonDocument> PostJsonAsync(string url, string body)
         {
-            var resp = await Http.PostAsync(url, new StringContent(body, Encoding.UTF8, "application/json"));
+            using var req = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+            // Xbox Live / XSTS 端点要求同时带 Accept: application/json，否则会返回 400
+            req.Headers.Accept.Add(new System.Net.Http.Headers.MediaTypeWithQualityHeaderValue("application/json"));
+
+            using var resp = await Http.SendAsync(req);
             var json = await resp.Content.ReadAsStringAsync();
-            try { return JsonDocument.Parse(json); }
-            catch { throw new Exception("服务响应异常：" + json); }
+
+            JsonDocument doc;
+            try { doc = JsonDocument.Parse(json); }
+            catch { throw new Exception("服务响应异常（HTTP " + (int)resp.StatusCode + "）：" + json); }
+
+            // XSTS 失败时会返回具名的 XErr 错误码，转换成用户可读的提示
+            if (!resp.IsSuccessStatusCode)
+            {
+                var msg = DescribeXboxError(doc, (int)resp.StatusCode);
+                doc.Dispose();
+                throw new Exception(msg);
+            }
+            return doc;
+        }
+
+        /// <summary>把 Xbox/XSTS 的错误响应翻译成中文提示。</summary>
+        private static string DescribeXboxError(JsonDocument doc, int status)
+        {
+            if (doc.RootElement.TryGetProperty("XErr", out var xe) && xe.TryGetInt64(out var code))
+            {
+                return code switch
+                {
+                    2148916227 => "该账号已被 Xbox Live 封禁，无法登录。",
+                    2148916233 => "该微软账号尚未创建 Xbox 档案。请先访问 https://www.xbox.com 登录一次完成创建，再回来重试。",
+                    2148916235 => "该账号所在国家/地区不支持 Xbox Live。",
+                    2148916236 or 2148916237 => "该账号需要在 Xbox 页面完成成年人验证（韩国地区要求）。",
+                    2148916238 => "这是未成年人账号，需要由成年人的 Microsoft 家庭组添加后才能登录。",
+                    _ => $"Xbox 认证失败（错误码 {code}）。"
+                };
+            }
+            if (doc.RootElement.TryGetProperty("Message", out var m) && !string.IsNullOrWhiteSpace(m.GetString()))
+                return $"Xbox 认证失败（HTTP {status}）：{m.GetString()}";
+            return $"Xbox 认证失败（HTTP {status}）。";
         }
 
         /// <summary>UUID 无连字符形式 → 标准连字符形式。</summary>
