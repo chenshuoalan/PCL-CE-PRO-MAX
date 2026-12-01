@@ -1,9 +1,40 @@
+# ---------- 构建产物 ----------
 bin/
 obj/
-.vs/
-*.user
 publish/
+AppPackages/
+BundleArtifacts/
+artifacts/
+*.binlog
+*.appx
+*.appxbundle
+*.msix
+*.msixupload
+
+# ---------- Visual Studio / Rider ----------
+.vs/
+.idea/
+.vscode/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# ---------- 调试符号与日志 ----------
 *.pdb
 crash.log
 launcher.log
+logs/
+*.log
+
+# ---------- 运行期配置（含本机路径 / 微软 Client ID） ----------
 config.json
+
+# ---------- 系统与临时文件 ----------
+Thumbs.db
+Desktop.ini
+.DS_Store
+*~
+*.tmp
+*.bak
+*.old
