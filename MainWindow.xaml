@@ -49,6 +49,9 @@
                 <Border Background="#FFFFFF" CornerRadius="4" Padding="5,1">
                     <TextBlock Text="CE" FontSize="12" FontWeight="Bold" Foreground="#5B67DB" />
                 </Border>
+                <!-- CE 旁边加 Pro Max，与启动页横幅保持一致 -->
+                <TextBlock Text="Pro Max" FontSize="14" FontWeight="SemiBold" Foreground="#FFFFFF"
+                           VerticalAlignment="Center" Margin="-1,1,0,0" />
             </StackPanel>
 
             <!-- 子页面头部（← + 标题） -->

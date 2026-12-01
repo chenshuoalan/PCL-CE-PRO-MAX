@@ -27,6 +27,12 @@ namespace PceCeProMax.Core
         /// <summary>上次选中的游戏版本（实例 ID），启动时恢复，避免每次都挑错版本。</summary>
         public string SelectedVersion { get; set; } = "";
 
+        /// <summary>联机页显示的房主用户名，留空则自动生成。</summary>
+        public string MultiplayerUserName { get; set; } = "";
+
+        /// <summary>创建房间时是否自动启动服务端。</summary>
+        public bool MultiplayerAutoStartServer { get; set; } = true;
+
         /// <summary>已保存的账号（离线 / 微软正版 / 第三方）。</summary>
         public List<AccountItem> Accounts { get; set; } = new();
 

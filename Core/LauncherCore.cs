@@ -140,7 +140,7 @@ namespace PceCeProMax.Core
             var urls = _settings.UseMirror
                 ? new[]
                 {
-                    "https://bmclapi2.bangbang93.com/version_manifest_v2.json",
+                    "https://bmclapi2.bangbang93.com/mc/game/version_manifest_v2.json",
                     "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
                 }
                 : new[] { "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json" };

@@ -46,6 +46,8 @@ namespace PceCeProMax
                 catch { }
             };
             ApplyAccent(AppData.Settings.AccentColor);
+            RootFrame.NavigationFailed += (s, e) =>
+                AppData.Log($"[导航失败] {e.SourcePageType?.Name}：{e.Exception}");
             SelectNav("launch");
 
             // 调试辅助：PCEP_AUTOMSLOGIN=1 启动时直接进入账号页并自动发起微软登录（验证用）
@@ -113,17 +115,25 @@ namespace PceCeProMax
                 _ => ""
             };
 
-            switch (tag)
+            try
             {
-                case "download": RootFrame.Navigate(typeof(DownloadPage)); break;
-                case "settings": RootFrame.Navigate(typeof(SettingsPage)); break;
-                case "tools": RootFrame.Navigate(typeof(ToolsPage)); break;
-                case "instances": RootFrame.Navigate(typeof(InstanceSelectPage)); break;
-                case "instancesettings": RootFrame.Navigate(typeof(InstanceSettingsPage)); break;
-                case "multiplayer": RootFrame.Navigate(typeof(MultiplayerPage)); break;
-                case "account": RootFrame.Navigate(typeof(AccountPage)); break;
-                case "resourcedetail": RootFrame.Navigate(typeof(ResourceDetailPage), parameter); break;
-                default: RootFrame.Navigate(typeof(LaunchPage)); break;
+                switch (tag)
+                {
+                    case "download": RootFrame.Navigate(typeof(DownloadPage)); break;
+                    case "settings": RootFrame.Navigate(typeof(SettingsPage)); break;
+                    case "tools": RootFrame.Navigate(typeof(ToolsPage)); break;
+                    case "instances": RootFrame.Navigate(typeof(InstanceSelectPage)); break;
+                    case "instancesettings": RootFrame.Navigate(typeof(InstanceSettingsPage)); break;
+                    case "multiplayer": RootFrame.Navigate(typeof(MultiplayerPage)); break;
+                    case "account": RootFrame.Navigate(typeof(AccountPage)); break;
+                    case "resourcedetail": RootFrame.Navigate(typeof(ResourceDetailPage), parameter); break;
+                    default: RootFrame.Navigate(typeof(LaunchPage)); break;
+                }
+            }
+            catch (Exception ex)
+            {
+                // 页面 XAML 解析失败时不能让主窗口直接崩掉，至少留下可查的日志
+                AppData.Log($"[导航] 打开 {tag} 失败：{ex}");
             }
 
             if (!sub)
@@ -136,12 +146,32 @@ namespace PceCeProMax
                     _ => BtnLaunch
                 };
                 foreach (var b in new[] { BtnLaunch, BtnDownload, BtnSettings, BtnTools })
+                    PaintNav(b, Windows.UI.Color.FromArgb(0, 255, 255, 255), Windows.UI.Color.FromArgb(255, 255, 255, 255));
+                PaintNav(active, Windows.UI.Color.FromArgb(255, 255, 255, 255), Windows.UI.Color.FromArgb(255, 27, 32, 51));
+            }
+        }
+
+        /// <summary>
+        /// 同时设置按钮与内容（FontIcon / TextBlock）的前景色。
+        /// 只改 Button.Foreground 时，子元素在某些视觉状态下会回落到主题默认色，
+        /// 出现「白胶囊 + 白字」看不见文字的情况。
+        /// </summary>
+        private static void PaintNav(Button b, Windows.UI.Color bg, Windows.UI.Color fg)
+        {
+            b.Background = new SolidColorBrush(bg);
+            b.Foreground = new SolidColorBrush(fg);
+            if (b.Content is not StackPanel sp) return;
+            foreach (var child in sp.Children)
+            {
+                switch (child)
                 {
-                    b.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0, 255, 255, 255));
-                    b.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255));
+                    case FontIcon fi:
+                        fi.Foreground = new SolidColorBrush(fg);
+                        break;
+                    case TextBlock tb:
+                        tb.Foreground = new SolidColorBrush(fg);
+                        break;
                 }
-                active.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255));
-                active.Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 27, 32, 51));
             }
         }
 
