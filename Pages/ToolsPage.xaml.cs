@@ -15,8 +15,6 @@ namespace PceCeProMax.Pages
             TxtStats.Text = $"软件总启动次数：{AppData.Settings.LaunchCount} · 游戏目录：{AppData.Core.Root}";
         }
 
-        private void BtnMultiplayer_Click(object sender, RoutedEventArgs e) => AppData.Win.SelectNav("multiplayer");
-
         private void BtnClean_Click(object sender, RoutedEventArgs e)
         {
             try

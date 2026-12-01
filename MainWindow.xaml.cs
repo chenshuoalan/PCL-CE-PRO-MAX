@@ -95,11 +95,11 @@ namespace PceCeProMax
         }
 
         private void BtnBack_Click(object sender, RoutedEventArgs e)
-            => SelectNav(TxtPageTitle.Text == "联机大厅" ? "tools" : _lastMain);
+            => SelectNav(_lastMain);
 
         public void SelectNav(string tag, object? parameter = null)
         {
-            bool sub = tag is "instances" or "instancesettings" or "multiplayer" or "account" or "resourcedetail";
+            bool sub = tag is "instances" or "instancesettings" or "account" or "resourcedetail";
             if (!sub) _lastMain = tag;
 
             NavPanel.Visibility = sub ? Visibility.Collapsed : Visibility.Visible;
@@ -141,11 +141,12 @@ namespace PceCeProMax
                 var active = tag switch
                 {
                     "download" => BtnDownload,
+                    "multiplayer" => BtnMultiplayer,
                     "settings" => BtnSettings,
                     "tools" => BtnTools,
                     _ => BtnLaunch
                 };
-                foreach (var b in new[] { BtnLaunch, BtnDownload, BtnSettings, BtnTools })
+                foreach (var b in new[] { BtnLaunch, BtnDownload, BtnMultiplayer, BtnSettings, BtnTools })
                     PaintNav(b, Windows.UI.Color.FromArgb(0, 255, 255, 255), Windows.UI.Color.FromArgb(255, 255, 255, 255));
                 PaintNav(active, Windows.UI.Color.FromArgb(255, 255, 255, 255), Windows.UI.Color.FromArgb(255, 27, 32, 51));
             }

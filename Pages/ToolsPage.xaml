@@ -6,25 +6,6 @@
     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20,16">
         <StackPanel Spacing="12" MaxWidth="860" HorizontalAlignment="Stretch">
 
-            <!-- 联机大厅入口 -->
-            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" CornerRadius="10"
-                    Padding="18,16" Background="#66304A6E" BorderBrush="#46539A" BorderThickness="1"
-                    Click="BtnMultiplayer_Click">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <FontIcon Glyph="&#xE8F2;" FontSize="22" Foreground="#BFD4FF" />
-                    <StackPanel Grid.Column="1" Spacing="3" Margin="14,0">
-                        <TextBlock Text="联机大厅" FontSize="16" FontWeight="SemiBold" Foreground="#E9EDF8" />
-                        <TextBlock Text="和朋友一起玩 · 服务器状态查询" FontSize="12" Foreground="#9AA6C8" />
-                    </StackPanel>
-                    <FontIcon Grid.Column="2" Glyph="&#xE76C;" FontSize="13" Foreground="#8391B5" VerticalAlignment="Center" />
-                </Grid>
-            </Button>
-
             <TextBlock Text="百宝箱" FontSize="15" FontWeight="SemiBold" Foreground="#DCE3F5" Margin="2,4,0,0" />
 
             <!-- 百宝箱 -->
