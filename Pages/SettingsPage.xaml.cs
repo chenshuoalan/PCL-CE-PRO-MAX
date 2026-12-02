@@ -2,6 +2,9 @@ using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.Storage.Pickers;
+using WinRT.Interop;
 using PceCeProMax.Core;
 
 namespace PceCeProMax.Pages
@@ -24,6 +27,9 @@ namespace PceCeProMax.Pages
             TxtRoot.Text = AppData.Core.Root;
             ChkMirror.IsChecked = s.UseMirror;
             ChkHideNotice.IsChecked = s.HideNotice;
+            SldBgDim.Value = Math.Clamp(s.BackgroundDim, 0, 90);
+            TxtBgDim.Text = ((int)SldBgDim.Value) + "%";
+            RefreshBgPreview();
             TxtAboutStats.Text = "软件总启动次数：" + s.LaunchCount;
             ListJavas();
         }
@@ -144,6 +150,96 @@ namespace PceCeProMax.Pages
                 AppData.Win.ApplyAccent(hex);
                 AppData.Log("√ 主题色已应用：" + hex);
             }
+        }
+
+        // ================= 自定义背景 =================
+
+        private static readonly string[] BgExtensions =
+        {
+            ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp",
+            ".mp4", ".m4v", ".webm", ".mov", ".avi", ".mkv"
+        };
+
+        private static bool IsVideoBg(string path)
+            => Path.GetExtension(path).ToLowerInvariant() is ".mp4" or ".m4v" or ".webm" or ".mov" or ".avi" or ".mkv";
+
+        private void RefreshBgPreview()
+        {
+            var path = AppData.Settings.BackgroundPath;
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+            {
+                BgPreviewImage.Source = null;
+                BgPreviewHint.Text = "默认背景";
+                BgPreviewHint.Visibility = Visibility.Visible;
+                TxtBgPath.Text = "当前：默认渐变背景";
+                return;
+            }
+
+            TxtBgPath.Text = "当前：" + Path.GetFileName(path);
+            if (IsVideoBg(path))
+            {
+                BgPreviewImage.Source = null;
+                BgPreviewHint.Text = "视频背景 · 自动循环播放";
+                BgPreviewHint.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                BgPreviewHint.Visibility = Visibility.Collapsed;
+                try { BgPreviewImage.Source = new BitmapImage(new Uri(path)); }
+                catch { BgPreviewImage.Source = null; }
+            }
+        }
+
+        private async void BtnPickBg_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                var picker = new FileOpenPicker();
+                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(AppData.Win));
+                foreach (var ext in BgExtensions) picker.FileTypeFilter.Add(ext);
+                picker.SuggestedStartLocation = PickerLocationId.PicturesLibrary;
+                var file = await picker.PickSingleFileAsync();
+                if (file is null) return;
+
+                var dir = Path.Combine(AppSettings.AppDir, "backgrounds");
+                Directory.CreateDirectory(dir);
+                var fileExt = Path.GetExtension(file.Path);
+                if (string.IsNullOrWhiteSpace(fileExt)) fileExt = ".png";
+                var target = Path.Combine(dir, "bg" + fileExt.ToLowerInvariant());
+                foreach (var old in Directory.GetFiles(dir, "bg.*"))
+                {
+                    if (string.Equals(old, target, StringComparison.OrdinalIgnoreCase)) continue;
+                    try { File.Delete(old); } catch { }
+                }
+                File.Copy(file.Path, target, true);
+
+                AppData.Settings.BackgroundPath = target;
+                AppData.Settings.Save();
+                AppData.Win?.ApplyBackground();
+                RefreshBgPreview();
+                AppData.Log("√ 自定义背景已应用：" + Path.GetFileName(target));
+            }
+            catch (Exception ex) { AppData.Log("× 设置背景失败：" + ex.Message); }
+        }
+
+        private void BtnClearBg_Click(object sender, RoutedEventArgs e)
+        {
+            AppData.Settings.BackgroundPath = "";
+            AppData.Settings.Save();
+            AppData.Win?.ApplyBackground();
+            RefreshBgPreview();
+            AppData.Log("√ 已恢复默认背景。");
+        }
+
+        private void SldBgDim_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
+        {
+            if (TxtBgDim is null || SldBgDim is null) return;
+            var value = (int)SldBgDim.Value;
+            TxtBgDim.Text = value + "%";
+            if (AppData.Settings.BackgroundDim == value) return;
+            AppData.Settings.BackgroundDim = value;
+            AppData.Settings.Save();
+            AppData.Win?.ApplyBackground();
         }
 
         // ================= 软件 =================

@@ -33,6 +33,12 @@ namespace PceCeProMax.Core
         /// <summary>创建房间时是否自动启动服务端。</summary>
         public bool MultiplayerAutoStartServer { get; set; } = true;
 
+        /// <summary>自定义背景文件路径（复制到 AppDir/backgrounds 后保存）。空 = 默认渐变背景。</summary>
+        public string BackgroundPath { get; set; } = "";
+
+        /// <summary>背景遮罩深度 0-100，越大越暗、文字越清晰。</summary>
+        public int BackgroundDim { get; set; } = 48;
+
         /// <summary>已保存的账号（离线 / 微软正版 / 第三方）。</summary>
         public List<AccountItem> Accounts { get; set; } = new();
 

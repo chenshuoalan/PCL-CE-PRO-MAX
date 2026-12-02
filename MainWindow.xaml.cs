@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using PceCeProMax.Core;
 using PceCeProMax.Pages;
 using System.Runtime.InteropServices;
@@ -11,6 +12,7 @@ namespace PceCeProMax
     {
         public static new MainWindow? Current;
         private string _lastMain = "launch";
+        private bool _bgLoopHooked;
 
         [DllImport("user32.dll")]
         private static extern bool MoveWindow(IntPtr hWnd, int X, int Y, int nWidth, int nHeight, bool bRepaint);
@@ -46,6 +48,7 @@ namespace PceCeProMax
                 catch { }
             };
             ApplyAccent(AppData.Settings.AccentColor);
+            ApplyBackground();
             RootFrame.NavigationFailed += (s, e) =>
                 AppData.Log($"[导航失败] {e.SourcePageType?.Name}：{e.Exception}");
             SelectNav("launch");
@@ -207,11 +210,81 @@ namespace PceCeProMax
             try
             {
                 var c = ConvertStringToColor(hex);
+                // 自定义背景启用时标题栏半透明，让背景铺满整个窗口
+                var bg = AppData.Settings.BackgroundPath;
+                if (!string.IsNullOrWhiteSpace(bg) && File.Exists(bg)) c.A = 0xCC;
                 TitleBarBg.Background = new SolidColorBrush(c);
                 App.Current.Resources["PclAccent"] = new SolidColorBrush(c);
                 App.Current.Resources["PclAccentColor"] = c;
             }
             catch { }
+        }
+
+        /// <summary>
+        /// 应用自定义背景：图片直接显示，视频循环静音播放；遮罩深度让前景文字保持可读。
+        /// 设置页改完后会立即再调用一次，无需重启。
+        /// </summary>
+        public void ApplyBackground()
+        {
+            try
+            {
+                var s = AppData.Settings;
+                var path = s.BackgroundPath;
+                if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+                {
+                    BgLayer.Visibility = Visibility.Collapsed;
+                    BgPicture.Source = null;
+                    BgVideo.Source = null;
+                    BgVideo.Visibility = Visibility.Collapsed;
+                    ApplyAccent(AppData.Settings.AccentColor);
+                    return;
+                }
+
+                BgLayer.Visibility = Visibility.Visible;
+                var dim = Math.Clamp(s.BackgroundDim, 0, 100) / 100.0;
+                BgVeil.Background = new SolidColorBrush(
+                    Windows.UI.Color.FromArgb((byte)(dim * 255), 0x08, 0x0A, 0x16));
+
+                var ext = Path.GetExtension(path).ToLowerInvariant();
+                if (ext is ".mp4" or ".m4v" or ".webm" or ".mov" or ".avi" or ".mkv")
+                {
+                    BgPicture.Source = null;
+                    BgVideo.Visibility = Visibility.Visible;
+                    BgVideo.Source = Windows.Media.Core.MediaSource.CreateFromUri(new Uri(path));
+                    if (BgVideo.MediaPlayer is not null)
+                    {
+                        var player = BgVideo.MediaPlayer;
+                        player.IsMuted = true;
+                        if (!_bgLoopHooked)
+                        {
+                            _bgLoopHooked = true;
+                            player.MediaEnded += (_, _) =>
+                            {
+                                try
+                                {
+                                    player.PlaybackSession.Position = TimeSpan.Zero;
+                                    player.Play();
+                                }
+                                catch { }
+                            };
+                        }
+                        player.Play();
+                    }
+                }
+                else
+                {
+                    BgVideo.Source = null;
+                    BgVideo.Visibility = Visibility.Collapsed;
+                    BgPicture.Source = new BitmapImage(new Uri(path));
+                }
+                ApplyAccent(AppData.Settings.AccentColor);
+                AppData.Log("[背景] 已应用：" + path);
+            }
+            catch (Exception ex)
+            {
+                BgLayer.Visibility = Visibility.Collapsed;
+                AppData.Log("[背景] 应用失败：" + ex.Message);
+            }
         }
 
         private static Windows.UI.Color ConvertStringToColor(string hex)

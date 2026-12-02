@@ -29,6 +29,14 @@
             </Border.Background>
         </Border>
 
+        <!-- 自定义背景：静态图片 / 循环视频，遮罩保证前景文字可读 -->
+        <Grid x:Name="BgLayer" Grid.RowSpan="2" IsHitTestVisible="False" Visibility="Collapsed">
+            <Image x:Name="BgPicture" Stretch="UniformToFill" />
+            <MediaPlayerElement x:Name="BgVideo" Stretch="UniformToFill"
+                                AreTransportControlsEnabled="False" AutoPlay="True" Visibility="Collapsed" />
+            <Border x:Name="BgVeil" Background="#7A0A0C18" />
+        </Grid>
+
         <!-- 蓝色标题栏（拖拽区） -->
         <Border x:Name="TitleBarBg" Grid.Row="0" Background="#5B67DB" />
 
