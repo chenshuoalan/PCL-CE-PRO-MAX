@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="description" content="PCL CE Pro Max — 功能强大的 Minecraft Java 版启动器，多账号登录、模组光影、整合包、一键启动，开源免费。">
+<title>PCL CE Pro Max — Minecraft Java 版启动器</title>
+<style>
+  :root{
+    --bg:#0a0b14; --bg2:#101223; --card:#151830; --card2:#1b1f3a;
+    --line:rgba(255,255,255,.09); --txt:#f5f6ff; --muted:#a3acc9;
+    --blue:#2563eb; --blue2:#4f7cff; --purple:#7c5cff; --cyan:#22d3ee;
+    --grad:linear-gradient(135deg,#2563eb 0%,#4f7cff 45%,#7c5cff 100%);
+    --shadow:0 24px 70px rgba(0,0,0,.5);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;line-height:1.6;overflow-x:hidden}
+  a{color:inherit;text-decoration:none}
+  img{max-width:100%;display:block}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 24px}
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:14px 30px;border-radius:12px;font-weight:700;font-size:15px;transition:.25s;cursor:pointer;border:0;white-space:nowrap}
+  .btn-primary{background:var(--grad);color:#fff;box-shadow:0 10px 34px rgba(37,99,235,.42)}
+  .btn-primary:hover{transform:translateY(-3px);box-shadow:0 16px 44px rgba(37,99,235,.6)}
+  .btn-ghost{background:rgba(255,255,255,.05);color:var(--txt);border:1px solid var(--line)}
+  .btn-ghost:hover{background:rgba(255,255,255,.11);transform:translateY(-3px)}
+  .btn-lg{padding:17px 40px;font-size:17px;border-radius:14px}
+  .badge{display:inline-flex;align-items:center;gap:8px;padding:7px 15px;border-radius:100px;background:rgba(79,124,255,.13);border:1px solid rgba(79,124,255,.32);color:#b9caff;font-size:13px;font-weight:600}
+  .dot{width:7px;height:7px;border-radius:50%;background:#4ade80;box-shadow:0 0 12px #4ade80}
+
+  /* Nav */
+  nav{position:fixed;top:0;left:0;right:0;z-index:100;backdrop-filter:blur(18px);background:rgba(10,11,20,.72);border-bottom:1px solid var(--line)}
+  nav .wrap{display:flex;align-items:center;justify-content:space-between;height:70px}
+  .logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:18px;letter-spacing:-.4px}
+  .logo img{width:36px;height:36px;border-radius:9px}
+  .nav-links{display:flex;gap:32px;align-items:center}
+  .nav-links a{color:var(--muted);font-size:14px;transition:.2s}
+  .nav-links a:hover{color:var(--txt)}
+  .nav-cta{padding:9px 18px;font-size:13px}
+  .menu-btn{display:none;background:none;border:0;color:var(--txt);font-size:24px;cursor:pointer}
+
+  /* Hero */
+  .hero{position:relative;padding:132px 0 70px;overflow:hidden}
+  .hero::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(37,99,235,.13),transparent 55%);pointer-events:none}
+  .glow{position:absolute;border-radius:50%;filter:blur(100px);opacity:.3;pointer-events:none}
+  .glow.g1{width:520px;height:520px;background:var(--blue);top:-200px;left:-150px}
+  .glow.g2{width:460px;height:460px;background:var(--purple);top:60px;right:-150px}
+  .hero .wrap{position:relative;z-index:1}
+  .hero-grid{display:grid;grid-template-columns:1.05fr .95fr;gap:50px;align-items:center}
+  .hero h1{font-size:clamp(38px,5vw,62px);line-height:1.12;letter-spacing:-2px;margin:22px 0}
+  .gradient-txt{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .hero-lead{font-size:17px;color:var(--muted);max-width:540px;margin-bottom:28px}
+  .hero-btns{display:flex;gap:14px;flex-wrap:wrap}
+  .hero-note{margin-top:18px;color:#727c9c;font-size:13px}
+  .hero-visual{position:relative;border-radius:20px;overflow:hidden;box-shadow:var(--shadow);border:1px solid var(--line)}
+  .hero-visual img{width:100%}
+  .version-tag{position:absolute;bottom:16px;right:16px;background:rgba(10,11,20,.85);backdrop-filter:blur(8px);padding:8px 14px;border-radius:10px;font-size:12px;color:#b9caff;border:1px solid var(--line)}
+
+  /* Stats */
+  .stats{padding:20px 0 60px}
+  .stats-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+  .stat{text-align:center;padding:24px 12px;border:1px solid var(--line);border-radius:16px;background:rgba(255,255,255,.025)}
+  .stat .num{font-size:34px;font-weight:800;letter-spacing:-1px;background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .stat .lbl{color:var(--muted);font-size:13px;margin-top:6px}
+
+  section{padding:80px 0}
+  .sec-head{text-align:center;max-width:700px;margin:0 auto 48px}
+  .sec-head h2{font-size:clamp(29px,4vw,44px);letter-spacing:-1.5px;line-height:1.2;margin-top:16px}
+  .sec-head p{color:var(--muted);margin-top:14px;font-size:16px}
+
+  /* Video */
+  .video-box{max-width:940px;margin:0 auto;border-radius:18px;overflow:hidden;border:1px solid var(--line);box-shadow:var(--shadow);background:#000;position:relative;aspect-ratio:16/9}
+  .video-box video{width:100%;height:100%;object-fit:cover;display:block}
+  .video-cover{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;cursor:pointer;transition:opacity .4s}
+  .video-cover.hide{opacity:0;pointer-events:none}
+  .play-btn{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:80px;height:80px;border-radius:50%;background:rgba(37,99,235,.9);display:grid;place-items:center;font-size:30px;color:#fff;box-shadow:0 10px 40px rgba(37,99,235,.6);transition:.25s;cursor:pointer;border:2px solid rgba(255,255,255,.5)}
+  .play-btn:hover{transform:translate(-50%,-50%) scale(1.1)}
+  .video-caption{text-align:center;color:#727c9c;font-size:13px;margin-top:14px}
+
+  /* Features */
+  .features{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+  .feature{background:linear-gradient(180deg,var(--card),rgba(21,24,48,.5));border:1px solid var(--line);border-radius:18px;padding:30px;transition:.3s}
+  .feature:hover{transform:translateY(-6px);border-color:rgba(79,124,255,.45);box-shadow:0 16px 40px rgba(0,0,0,.35)}
+  .feature .ico{width:50px;height:50px;border-radius:13px;background:var(--grad);display:grid;place-items:center;font-size:23px;margin-bottom:20px}
+  .feature h3{font-size:19px;margin-bottom:10px}
+  .feature p{color:var(--muted);font-size:14px}
+
+  /* Screenshots */
+  .shots{display:grid;grid-template-columns:repeat(2,1fr);gap:20px}
+  .shot{border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--card);transition:.3s}
+  .shot:hover{transform:translateY(-5px);border-color:rgba(79,124,255,.4)}
+  .shot img{width:100%;aspect-ratio:16/9;object-fit:cover;object-position:top}
+  .shot .cap{padding:14px 18px;color:var(--muted);font-size:14px}
+
+  /* Download */
+  .download-wrap{background:linear-gradient(135deg,rgba(37,99,235,.18),rgba(124,92,255,.12));border:1px solid rgba(79,124,255,.3);border-radius:24px;padding:56px 40px;text-align:center;position:relative;overflow:hidden}
+  .download-wrap h2{font-size:clamp(28px,4vw,42px);letter-spacing:-1.5px}
+  .download-wrap p{color:var(--muted);margin:14px auto 28px;max-width:560px}
+  .dl-btns{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}
+  .dl-meta{margin-top:22px;color:#727c9c;font-size:13px;display:flex;gap:24px;justify-content:center;flex-wrap:wrap}
+  .dl-meta span{display:inline-flex;align-items:center;gap:6px}
+  .dl-link{margin-top:20px;font-size:13px;color:#8fa0d0}
+  .dl-link a{color:var(--cyan);text-decoration:underline;word-break:break-all}
+
+  /* Footer */
+  footer{border-top:1px solid var(--line);padding:40px 0;text-align:center;color:#727c9c;font-size:13px}
+  .footer-logo{display:flex;align-items:center;justify-content:center;gap:9px;margin-bottom:14px;color:var(--txt);font-weight:800;font-size:16px}
+  .footer-logo img{width:28px;height:28px;border-radius:7px}
+
+  .reveal{opacity:0;transform:translateY(28px);transition:.7s cubic-bezier(.2,.7,.3,1)}
+  .reveal.show{opacity:1;transform:none}
+
+  @media(max-width:900px){
+    .nav-links{position:absolute;top:70px;left:0;right:0;flex-direction:column;background:rgba(10,11,20,.98);padding:22px;gap:20px;display:none;border-bottom:1px solid var(--line)}
+    .nav-links.open{display:flex}.menu-btn{display:block}
+    .hero-grid{grid-template-columns:1fr;gap:36px}.hero{padding-top:110px}
+    .stats-grid{grid-template-columns:repeat(2,1fr)}
+    .features{grid-template-columns:1fr}.shots{grid-template-columns:1fr}
+  }
+  @media(max-width:520px){.stats-grid{grid-template-columns:1fr}.hero h1{letter-spacing:-1px}}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a href="#top" class="logo"><img src="assets/logo.png" alt="PCL CE Pro Max"> PCL CE <span style="color:var(--blue2)">Pro Max</span></a>
+    <div class="nav-links" id="navLinks">
+      <a href="#features">功能特色</a>
+      <a href="#screenshots">界面预览</a>
+      <a href="#video">宣传片</a>
+      <a href="#download" class="btn btn-primary nav-cta">立即下载</a>
+    </div>
+    <button class="menu-btn" id="menuBtn">☰</button>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="glow g1"></div><div class="glow g2"></div>
+  <div class="wrap">
+    <div class="hero-grid">
+      <div>
+        <span class="badge"><span class="dot"></span> 开源免费 · 持续更新</span>
+        <h1>更强大的<br><span class="gradient-txt">Minecraft 启动器</span></h1>
+        <p class="hero-lead">PCL CE Pro Max —— 多账号登录、模组光影、整合包管理、一键启动。为 Minecraft Java 版玩家打造的极致体验。</p>
+        <div class="hero-btns">
+          <a href="#download" class="btn btn-primary btn-lg">⬇ 立即下载</a>
+          <a href="#video" class="btn btn-ghost btn-lg">▶ 观看宣传片</a>
+        </div>
+        <div class="hero-note">Windows 10/11 · 完全免费 · 开源项目</div>
+      </div>
+      <div class="hero-visual">
+        <img src="assets/poster.png" alt="PCL CE Pro Max 宣传海报">
+        <span class="version-tag">Minecraft Java 版启动器</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="stats">
+  <div class="wrap">
+    <div class="stats-grid">
+      <div class="stat reveal"><div class="num" data-num="4" data-suffix=" 大">0</div><div class="lbl">核心功能</div></div>
+      <div class="stat reveal"><div class="num" data-num="100" data-suffix="%">0</div><div class="lbl">开源免费</div></div>
+      <div class="stat reveal"><div class="num" data-num="1" data-suffix=" 键">0</div><div class="lbl">极速启动</div></div>
+      <div class="stat reveal"><div class="num" data-num="24" data-suffix="h">0</div><div class="lbl">畅快游戏</div></div>
+    </div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="badge">功能特色</span>
+      <h2>为玩家打造的<span class="gradient-txt">全套能力</span></h2>
+      <p>从账号管理到模组整合，每个细节都为流畅游戏体验而设计。</p>
+    </div>
+    <div class="features">
+      <div class="feature reveal"><div class="ico">👤</div><h3>多账号登录</h3><p>微软正版账号、第三方服务器、离线账号，一站式管理随时切换。</p></div>
+      <div class="feature reveal"><div class="ico">🧩</div><h3>模组与光影</h3><p>轻松安装和管理 Forge、Fabric、NeoForge 模组与各类光影材质包。</p></div>
+      <div class="feature reveal"><div class="ico">📦</div><h3>整合包管理</h3><p>一键导入整合包，自动处理依赖与版本，告别繁琐的手动配置。</p></div>
+      <div class="feature reveal"><div class="ico">⚡</div><h3>一键启动</h3><p>高速下载游戏本体与资源，智能诊断崩溃原因，快速进入游戏世界。</p></div>
+      <div class="feature reveal"><div class="ico">🎨</div><h3>高度自定义</h3><p>自由更换背景、主题、布局与音乐，打造属于你的专属启动器。</p></div>
+      <div class="feature reveal"><div class="ico">🔓</div><h3>开源免费</h3><p>代码公开透明，完全免费使用，由社区共同维护与持续迭代。</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="screenshots" style="padding-top:20px">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="badge">界面预览</span>
+      <h2>一览<span class="gradient-txt">产品界面</span></h2>
+      <p>简洁直观的设计，让每一步操作都清晰自然。</p>
+    </div>
+    <div class="shots">
+      <div class="shot reveal"><img src="assets/shot-game.png" alt="游戏风格画面"><div class="cap">Minecraft 世界 · 光影与材质</div></div>
+      <div class="shot reveal"><img src="assets/shot-launcher.png" alt="PCL CE Pro Max 启动器主界面"><div class="cap">启动器主界面 · 全新设计</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="video">
+  <div class="wrap">
+    <div class="sec-head reveal">
+      <span class="badge">宣传片</span>
+      <h2>看看<span class="gradient-txt">它有多好用</span></h2>
+    </div>
+    <div class="video-box reveal">
+      <video id="trailer" playsinline controls preload="none" poster="assets/video-cover.png">
+        <source src="https://github.com/chenshuoalan/PCL-CE-PRO-MAX/releases/download/v1.1.1/PCL-CE-Pro-Max-Trailer.mp4" type="video/mp4">
+        你的浏览器不支持视频播放。
+      </video>
+      <img class="video-cover" id="videoCover" src="assets/video-cover.png" alt="宣传片封面">
+      <div class="play-btn" id="playBtn">▶</div>
+    </div>
+    <div class="video-caption">PCL CE Pro Max 官方宣传片</div>
+  </div>
+</section>
+
+<section id="download">
+  <div class="wrap">
+    <div class="download-wrap reveal">
+      <span class="badge" id="verBadge">最新版本 v1.1.1</span>
+      <h2 style="margin-top:18px">现在就<span class="gradient-txt">开始游戏</span></h2>
+      <p>点击下载按钮获取最新版安装包（<span id="verText">v1.1.1</span>），适用于 Windows 10/11 系统。</p>
+      <div class="dl-btns">
+        <a class="btn btn-primary btn-lg" id="mainDownload" href="https://github.com/chenshuoalan/PCL-CE-PRO-MAX/releases/download/v1.1.1/PCL.CE.Pro.Max.exe" target="_blank" rel="noopener">⬇ 直链下载最新版</a>
+        <a class="btn btn-ghost btn-lg" href="https://github.com/chenshuoalan/PCL-CE-PRO-MAX" target="_blank" rel="noopener">🐙 浏览 GitHub 仓库</a>
+      </div>
+      <div class="dl-meta">
+        <span>💻 Windows 10/11</span>
+        <span id="sizeText">📦 约 126 MB</span>
+        <span>🔓 完全免费</span>
+      </div>
+      <div class="dl-link">下载地址：<a href="https://github.com/chenshuoalan/PCL-CE-PRO-MAX/releases/download/v1.1.1/PCL.CE.Pro.Max.exe" target="_blank" id="dlUrl">GitHub Releases v1.1.1</a></div>
+      <div id="verStatus" style="margin-top:10px;font-size:12px;color:#727c9c;min-height:16px"></div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="footer-logo"><img src="assets/logo.png" alt=""> PCL CE Pro Max</div>
+    <div>© 2026 PCL CE Pro Max · Minecraft Java 版启动器 · 开源免费</div>
+  </div>
+</footer>
+
+<script>
+  // Mobile menu
+  const menuBtn=document.getElementById('menuBtn'), navLinks=document.getElementById('navLinks');
+  menuBtn.addEventListener('click',()=>navLinks.classList.toggle('open'));
+  navLinks.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>navLinks.classList.remove('open')));
+
+  // Scroll reveal
+  const io=new IntersectionObserver((entries)=>{
+    entries.forEach(e=>{if(e.isIntersecting){e.target.classList.add('show');io.unobserve(e.target)}})
+  },{threshold:.12});
+  document.querySelectorAll('.reveal').forEach(el=>io.observe(el));
+
+  // Number animation
+  const counter=new IntersectionObserver((entries)=>{
+    entries.forEach(e=>{
+      if(!e.isIntersecting)return;
+      const el=e.target, target=+el.dataset.num, suffix=el.dataset.suffix||'';
+      let cur=0; const step=Math.max(1,Math.ceil(target/35));
+      const t=setInterval(()=>{cur+=step;if(cur>=target){cur=target;clearInterval(t)}el.textContent=cur+suffix},25);
+      counter.unobserve(el);
+    })
+  },{threshold:.5});
+  document.querySelectorAll('[data-num]').forEach(el=>counter.observe(el));
+
+  // Video play
+  const video=document.getElementById('trailer'), cover=document.getElementById('videoCover'), playBtn=document.getElementById('playBtn');
+  function playTrailer(){cover.classList.add('hide');playBtn.style.display='none';video.play().catch(()=>{});}
+  cover.addEventListener('click',playTrailer);
+  playBtn.addEventListener('click',playTrailer);
+
+  // ===== 自动同步 GitHub 最新版本（每天检查一次，自动更新版本号与下载链接）=====
+  (function(){
+    const REPO='chenshuoalan/PCL-CE-PRO-MAX';
+    const API='https://api.github.com/repos/'+REPO+'/releases';
+    const FALLBACK_TAG='v1.1.1';
+    const FALLBACK_EXE='https://github.com/'+REPO+'/releases/download/'+FALLBACK_TAG+'/PCL.CE.Pro.Max.exe';
+    const CACHE_KEY='pcl_latest_release_v2';
+    const DAY=24*60*60*1000; // 缓存有效期：1 天
+    const el=id=>document.getElementById(id);
+
+    function apply(info){
+      const latest=info.latest||FALLBACK_TAG;   // GitHub 上最新发布的版本
+      const tag=info.tag||FALLBACK_TAG;         // 实际可下载的版本
+      const exe=info.exe||FALLBACK_EXE;
+      if(el('verBadge')) el('verBadge').textContent='最新版本 '+latest;
+      if(el('verText')) el('verText').textContent=tag;
+      if(el('mainDownload')){
+        el('mainDownload').href=exe;
+        el('mainDownload').textContent=(latest!==tag)?('⬇ 直链下载 '+tag):'⬇ 直链下载最新版';
+      }
+      if(el('dlUrl')){el('dlUrl').href=exe;el('dlUrl').textContent='GitHub Releases '+tag;}
+      if(el('sizeText') && info.size){
+        el('sizeText').textContent='📦 约 '+Math.round(info.size/1024/1024)+' MB';
+      }
+      if(el('verStatus')){
+        el('verStatus').textContent=(latest!==tag)
+          ? '⚠ GitHub 已发布 '+latest+'，安装包上传后本站自动切换；当前提供 '+tag
+          : '✓ 已自动同步 GitHub 最新版本 '+latest;
+      }
+    }
+    function readCache(){
+      try{
+        const c=JSON.parse(localStorage.getItem(CACHE_KEY));
+        if(c && c.t && Date.now()-c.t<DAY && c.data){apply(c.data);return true;}
+      }catch(e){}
+      return false;
+    }
+    function fetchLatest(){
+      fetch(API,{headers:{'Accept':'application/vnd.github+json'}})
+        .then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
+        .then(list=>{
+          if(!Array.isArray(list)||!list.length) throw new Error('没有 Release');
+          const latest=list[0].tag_name||FALLBACK_TAG;
+          // 找最近一个真正带 .exe 的 Release，保证下载链接始终可用
+          let dl=null,asset=null;
+          for(const r of list){
+            const a=(r.assets||[]).find(x=>/\.exe$/i.test(x.name));
+            if(a){dl=r;asset=a;break;}
+          }
+          const data=dl
+            ? {latest:latest,tag:dl.tag_name||FALLBACK_TAG,exe:asset.browser_download_url,size:asset.size}
+            : {latest:latest,tag:FALLBACK_TAG,exe:FALLBACK_EXE,size:0};
+          apply(data);
+          try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),data:data}));}catch(e){}
+        })
+        .catch(e=>{
+          if(el('verStatus')) el('verStatus').textContent='（当前显示内置版本 '+FALLBACK_TAG+'，将自动重试）';
+          console.warn('GitHub 版本同步失败:',e);
+        });
+    }
+    // 先用缓存实现秒开；缓存过期或不存在时才请求 GitHub
+    if(!readCache()) fetchLatest();
+    // 页面常开时每小时检查一次缓存，约每 24 小时自动刷新版本
+    setInterval(()=>{if(!readCache()) fetchLatest();},60*60*1000);
+  })();
+</script>
+</body>
+</html>
