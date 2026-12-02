@@ -57,6 +57,23 @@ namespace PceCeProMax
                 SelectNav("account");
             }
 
+            // 调试辅助：PCEP_PINGTEST=host:port 用 Minecraft 协议测试连通性，结果写进日志
+            var pingTest = Environment.GetEnvironmentVariable("PCEP_PINGTEST");
+            if (!string.IsNullOrEmpty(pingTest))
+            {
+                _ = Task.Run(() =>
+                {
+                    try
+                    {
+                        var pieces = pingTest.Split(':');
+                        var port = int.Parse(pieces[1]);
+                        var r = Core.ConnectivityService.Ping(pieces[0], port);
+                        AppData.Log($"[联机自测] {pingTest} => ok={r.Ok} version={r.Version} players={r.Online}/{r.Max} motd={r.Motd} error={r.Error}");
+                    }
+                    catch (Exception ex) { AppData.Log("[联机自测] 失败：" + ex.Message); }
+                });
+            }
+
             // 调试辅助：设置 PCEP_AUTONAV=download 可模拟"从启动页停留数秒后点下载"的真实路径
             var auto = Environment.GetEnvironmentVariable("PCEP_AUTONAV");
             if (!string.IsNullOrEmpty(auto))

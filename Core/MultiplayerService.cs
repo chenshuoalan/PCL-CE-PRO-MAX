@@ -20,6 +20,8 @@ namespace PceCeProMax.Core
         public string Ip { get; set; } = "";
         public int Port { get; set; } = 25565;
         public string Name { get; set; } = "";
+        /// <summary>公网隧道房间（trycloudflare.com 主机名），客户端要经本地代理连接。</summary>
+        public bool IsTunnel { get; set; }
     }
 
     /// <summary>
@@ -30,12 +32,21 @@ namespace PceCeProMax.Core
     public static class MultiplayerService
     {
         private const string RoomPrefix = "PCLCE1-";
+        private const string TunnelPrefix = "PCEP2-";
 
         private sealed class RoomPayload
         {
             public string ip { get; set; } = "";
             public int port { get; set; }
             public string name { get; set; } = "";
+        }
+
+        private sealed class TunnelPayload
+        {
+            public string host { get; set; } = "";
+            public int port { get; set; }
+            public string name { get; set; } = "";
+            public bool tunnel { get; set; } = true;
         }
 
         /// <summary>获取本机在局域网中的 IPv4 地址（UDP connect 不实际发包）。</summary>
@@ -91,10 +102,48 @@ namespace PceCeProMax.Core
             return RoomPrefix + b64;
         }
 
-        /// <summary>解析房间码；同时兼容直接粘贴 "IP:端口"。</summary>
+        /// <summary>公网房间码：带 trycloudflare 主机名，好友端会自动拉起本地代理。</summary>
+        public static string BuildTunnelCode(string host, int port, string name)
+        {
+            if (!System.Text.RegularExpressions.Regex.IsMatch(host, @"^[a-z0-9-]+\.trycloudflare\.com$",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                throw new ArgumentException("公网地址无效。", nameof(host));
+            if (port is < 1 or > 65535) throw new ArgumentException("端口必须在 1-65535 之间。", nameof(port));
+            var json = JsonSerializer.Serialize(new TunnelPayload
+            {
+                host = host.ToLowerInvariant(), port = port, name = name ?? "", tunnel = true
+            });
+            var b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(json))
+                .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+            return TunnelPrefix + b64;
+        }
+
+        /// <summary>解析房间码；同时兼容旧码、"IP:端口" 与公网主机名:端口。</summary>
         public static LanRoom ParseRoomCode(string text)
         {
             var code = (text ?? "").Trim();
+
+            if (code.StartsWith(TunnelPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var b64 = code[TunnelPrefix.Length..].Replace('-', '+').Replace('_', '/');
+                    b64 += new string('=', (4 - b64.Length % 4) % 4);
+                    var json = Encoding.UTF8.GetString(Convert.FromBase64String(b64));
+                    var p = JsonSerializer.Deserialize<TunnelPayload>(json) ?? throw new FormatException();
+                    if (System.Text.RegularExpressions.Regex.IsMatch(p.host, @"^[a-z0-9-]+\.trycloudflare\.com$",
+                            System.Text.RegularExpressions.RegexOptions.IgnoreCase) && p.port is >= 1 and <= 65535)
+                        return new LanRoom
+                        {
+                            Ip = p.host.ToLowerInvariant(), Port = p.port, Name = p.name, IsTunnel = true
+                        };
+                }
+                catch (Exception ex) when (ex is FormatException or JsonException or ArgumentException)
+                {
+                    throw new ArgumentException("公网房间码已损坏，请向房主重新获取。");
+                }
+            }
+
             if (code.StartsWith(RoomPrefix, StringComparison.OrdinalIgnoreCase))
             {
                 try
@@ -114,14 +163,21 @@ namespace PceCeProMax.Core
                 }
             }
 
-            // 直接粘贴 IP:端口
+            // 直接粘贴 IP:端口，或 trycloudflare 主机名:端口
             var parts = code.Split(':');
-            if (parts.Length == 2 && IPAddress.TryParse(parts[0], out var ip2) &&
-                ip2.AddressFamily == AddressFamily.InterNetwork &&
-                int.TryParse(parts[1], out var port2) && port2 is >= 1 and <= 65535)
-                return new LanRoom { Ip = parts[0], Port = port2, Name = "联机房间" };
+            if (parts.Length == 2 && int.TryParse(parts[1], out var port2) && port2 is >= 1 and <= 65535)
+            {
+                if (IPAddress.TryParse(parts[0], out var ip2) && ip2.AddressFamily == AddressFamily.InterNetwork)
+                    return new LanRoom { Ip = parts[0], Port = port2, Name = "联机房间" };
+                if (System.Text.RegularExpressions.Regex.IsMatch(parts[0], @"^[a-z0-9-]+\.trycloudflare\.com$",
+                        System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                    return new LanRoom
+                    {
+                        Ip = parts[0].ToLowerInvariant(), Port = port2, Name = "联机房间", IsTunnel = true
+                    };
+            }
 
-            throw new ArgumentException("无法识别房间码，请粘贴 PCLCE1- 开头的完整房间码，或 IP:端口。");
+            throw new ArgumentException("无法识别房间码，请粘贴 PCLCE1-/PCEP2- 开头的完整房间码，或 IP:端口。");
         }
 
         // ================= servers.dat（NBT）读写 =================

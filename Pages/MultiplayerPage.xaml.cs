@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.UI.Xaml;
@@ -44,6 +46,7 @@ namespace PceCeProMax.Pages
 
             UpdateServerStatus();
             _ = LoadServerVersionsAsync();
+            _ = DetectNetworkAsync();
 
             // 调试：PCEP_AUTOSERVER=1 自动开服，用于端到端验证（正常用户不会设置）
             if (Environment.GetEnvironmentVariable("PCEP_AUTOSERVER") == "1")
@@ -380,15 +383,38 @@ namespace PceCeProMax.Pages
             {
                 var room = MultiplayerService.ParseRoomCode(box.Text);
                 var address = room.Ip + ":" + room.Port;
+                var displayName = string.IsNullOrWhiteSpace(room.Name) ? "联机房间" : room.Name;
+
+                if (room.IsTunnel)
+                {
+                    Show("正在建立公网连接（首次会自动下载组件，约 53 MB）…", InfoBarSeverity.Informational);
+                    var localPort = GetFreePort();
+                    await TunnelService.StartClientAsync(room.Ip, localPort, AppendLog);
+                    address = "127.0.0.1:" + localPort;
+                    displayName = displayName + "（公网）";
+
+                    var ping = await Task.Run(() => ConnectivityService.Ping("127.0.0.1", localPort, 12000));
+                    if (!ping.Ok)
+                    {
+                        Show("代理已启动，但暂时没收到服务端响应：" + ping.Error + "。请确认房主那边已开启公网房间。",
+                            InfoBarSeverity.Warning);
+                    }
+                    else
+                    {
+                        Show($"√ 已连通：{ping.Version} · {ping.Online}/{ping.Max} 人 · {ping.Motd}", InfoBarSeverity.Success);
+                    }
+                }
+
                 MultiplayerService.AddOrUpdateServer(AppData.Core.Root,
-                    new LanServer { Name = string.IsNullOrWhiteSpace(room.Name) ? "联机房间" : room.Name, Ip = address });
+                    new LanServer { Name = displayName, Ip = address });
                 RefreshList();
 
-                TxtPeerName.Text = string.IsNullOrWhiteSpace(room.Name) ? "已连接房间" : room.Name;
-                TxtNetGrade.Text = "已加入：" + address;
+                TxtPeerName.Text = displayName;
+                TxtNetGrade.Text = "已加入：" + address + (room.IsTunnel ? "（经公网转发）" : "");
                 DotPeer.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x5E, 0xC8, 0x8B));
 
-                Show("已加入房间，启动游戏后可在多人游戏列表中找到它。", InfoBarSeverity.Success);
+                if (!room.IsTunnel)
+                    Show("已加入房间，启动游戏后可在多人游戏列表中找到它。", InfoBarSeverity.Success);
             }
             catch (Exception ex) { Show(ex.Message, InfoBarSeverity.Warning); }
         }
@@ -407,6 +433,117 @@ namespace PceCeProMax.Pages
                 Show("连接码已复制到剪贴板，发给好友即可。", InfoBarSeverity.Success);
             }
             catch (Exception ex) { Show("复制失败：" + ex.Message, InfoBarSeverity.Warning); }
+        }
+
+        // ------------------------------------------------------------ 真实连通性 / 公网
+
+        private async Task DetectNetworkAsync()
+        {
+            var pub = await ConnectivityService.PublicIPv4Async();
+            var cgnat = string.IsNullOrEmpty(pub) || ConnectivityService.IsPrivateOrCgnat(pub);
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                TxtNetStatus.Text = cgnat
+                    ? "当前是大内网 / 无公网 IP，局域网好友直连即可；异地朋友请用「开启公网房间」。"
+                    : $"检测到公网 IP：{pub}。同 WiFi 可直连；异地朋友建议用「开启公网房间」。";
+            });
+        }
+
+        private async void BtnPublicRoom_Click(object sender, RoutedEventArgs e)
+        {
+            BtnPublicRoom.IsEnabled = false;
+            try
+            {
+                if (!LanServerService.IsRunning && !await EnsureServerAsync()) return;
+
+                var port = LanServerService.RunningPort;
+                for (var i = 0; i < 120 && !LanServerService.IsReady; i++)
+                {
+                    if (i == 0) Show("正在生成世界，请等日志出现 Done…", InfoBarSeverity.Informational);
+                    await Task.Delay(1000);
+                }
+                if (!LanServerService.IsReady)
+                {
+                    Show("服务端还没就绪，请查看服务端日志。", InfoBarSeverity.Warning);
+                    return;
+                }
+
+                var name = string.IsNullOrWhiteSpace(TxtRoomUser.Text) ? "PCL CE 联机房间" : TxtRoomUser.Text.Trim();
+                var host = await TunnelService.StartHostAsync(port, AppendLog);
+                _myCode = MultiplayerService.BuildTunnelCode(host, port, name);
+                TxtMyCode.Text = _myCode;
+
+                MultiplayerService.AddOrUpdateServer(AppData.Core.Root,
+                    new LanServer { Name = name + "（本机）", Ip = "127.0.0.1:" + port });
+                RefreshList();
+
+                TxtNetStatus.Text = "公网房间已开启：" + host + "\n把连接码发给好友，对方点「建立连接」粘贴即可（首次会自动下载组件）。";
+                Show("公网房间已开启，连接码已生成。异地好友也能直接加入。", InfoBarSeverity.Success);
+            }
+            catch (Exception ex) { Show("开启公网房间失败：" + ex.Message, InfoBarSeverity.Error); }
+            finally { BtnPublicRoom.IsEnabled = true; }
+        }
+
+        private async void BtnTestConnection_Click(object sender, RoutedEventArgs e)
+        {
+            BtnTestConnection.IsEnabled = false;
+            try
+            {
+                var port = LanServerService.IsRunning
+                    ? LanServerService.RunningPort
+                    : (int.TryParse(TxtServerPort.Text.Trim(), out var p) ? p : 25565);
+                var host = TunnelService.IsHostRunning ? "127.0.0.1" : MultiplayerService.LocalIPv4();
+                Show("正在用 Minecraft 协议测试 " + host + ":" + port + " …", InfoBarSeverity.Informational);
+
+                var result = await Task.Run(() => ConnectivityService.Ping(host, port));
+                if (result.Ok)
+                {
+                    var listening = FirewallService.IsPortListening(port);
+                    var rule = FirewallService.HasRule(port);
+                    var hint = listening && rule ? "端口监听与防火墙规则均正常。"
+                        : listening ? "端口在监听，但防火墙可能未放行（点「放行防火墙」）。"
+                        : "端口未监听，请确认服务端已启动。";
+                    Show($"√ 可以连上：{result.Version} · {result.Online}/{result.Max} 人 · {result.Motd}。{hint}",
+                        InfoBarSeverity.Success);
+                }
+                else Show("× 连不上：" + result.Error, InfoBarSeverity.Warning);
+            }
+            catch (Exception ex) { Show("测试失败：" + ex.Message, InfoBarSeverity.Error); }
+            finally { BtnTestConnection.IsEnabled = true; }
+        }
+
+        private async void BtnFirewall_Click(object sender, RoutedEventArgs e)
+        {
+            BtnFirewall.IsEnabled = false;
+            try
+            {
+                var port = LanServerService.IsRunning
+                    ? LanServerService.RunningPort
+                    : (int.TryParse(TxtServerPort.Text.Trim(), out var p) ? p : 25565);
+                if (FirewallService.HasRule(port))
+                {
+                    Show("端口 " + port + " 已放行，无需重复操作。", InfoBarSeverity.Informational);
+                    return;
+                }
+                Show("正在放行防火墙（可能会弹出管理员授权窗口）…", InfoBarSeverity.Informational);
+                var r = await FirewallService.AllowAsync(port);
+                Show(r.ok ? "√ " + r.message : "× " + r.message, r.ok ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+            }
+            catch (Exception ex) { Show("放行失败：" + ex.Message, InfoBarSeverity.Error); }
+            finally { BtnFirewall.IsEnabled = true; }
+        }
+
+        private static int GetFreePort()
+        {
+            try
+            {
+                var l = new TcpListener(IPAddress.Loopback, 0);
+                l.Start();
+                var port = ((IPEndPoint)l.LocalEndpoint).Port;
+                l.Stop();
+                return port;
+            }
+            catch { return 25565; }
         }
 
         // ------------------------------------------------------------ 用户名
@@ -449,8 +586,11 @@ namespace PceCeProMax.Pages
             try
             {
                 await LanServerService.StopAsync();
+                TunnelService.StopHost();
+                _myCode = "";
+                TxtMyCode.Text = "尚未创建房间";
                 UpdateServerStatus();
-                Show("服务器已停止。", InfoBarSeverity.Success);
+                Show("服务器与公网隧道已停止。", InfoBarSeverity.Success);
             }
             catch (Exception ex) { Show("停止失败：" + ex.Message, InfoBarSeverity.Error); }
             finally { UpdateServerStatus(); }
