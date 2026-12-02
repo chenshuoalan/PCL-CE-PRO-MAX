@@ -276,20 +276,20 @@
   cover.addEventListener('click',playTrailer);
   playBtn.addEventListener('click',playTrailer);
 
-  // ===== 自动同步 GitHub 最新版本（每天检查一次，自动更新版本号与下载链接）=====
+  // ===== 自动同步最新版本（优先读站内 version.json，避免 GitHub API 限流）=====
   (function(){
     const REPO='chenshuoalan/PCL-CE-PRO-MAX';
     const API='https://api.github.com/repos/'+REPO+'/releases';
-    const FALLBACK_TAG='v1.1.1';
-    const FALLBACK_EXE='https://github.com/'+REPO+'/releases/download/'+FALLBACK_TAG+'/PCL.CE.Pro.Max.exe';
-    const CACHE_KEY='pcl_latest_release_v2';
-    const DAY=24*60*60*1000; // 缓存有效期：1 天
+    const FALLBACK={latest:'v1.3.0',tag:'v1.3.0',
+      exe:'https://github.com/'+REPO+'/releases/download/v1.3.0/PCL.CE.Pro.Max.exe',size:151362172};
+    const CACHE_KEY='pcl_version_v3';
+    const DAY=24*60*60*1000;
     const el=id=>document.getElementById(id);
 
     function apply(info){
-      const latest=info.latest||FALLBACK_TAG;   // GitHub 上最新发布的版本
-      const tag=info.tag||FALLBACK_TAG;         // 实际可下载的版本
-      const exe=info.exe||FALLBACK_EXE;
+      const latest=info.latest||FALLBACK.latest;
+      const tag=info.tag||FALLBACK.tag;
+      const exe=info.exe||FALLBACK.exe;
       if(el('verBadge')) el('verBadge').textContent='最新版本 '+latest;
       if(el('verText')) el('verText').textContent=tag;
       if(el('mainDownload')){
@@ -297,49 +297,53 @@
         el('mainDownload').textContent=(latest!==tag)?('⬇ 直链下载 '+tag):'⬇ 直链下载最新版';
       }
       if(el('dlUrl')){el('dlUrl').href=exe;el('dlUrl').textContent='GitHub Releases '+tag;}
-      if(el('sizeText') && info.size){
-        el('sizeText').textContent='📦 约 '+Math.round(info.size/1024/1024)+' MB';
-      }
+      if(el('sizeText') && info.size) el('sizeText').textContent='📦 约 '+Math.round(info.size/1024/1024)+' MB';
       if(el('verStatus')){
         el('verStatus').textContent=(latest!==tag)
           ? '⚠ GitHub 已发布 '+latest+'，安装包上传后本站自动切换；当前提供 '+tag
-          : '✓ 已自动同步 GitHub 最新版本 '+latest;
+          : '✓ 已同步最新版本 '+latest;
       }
     }
+    function save(data){try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),data:data}));}catch(e){}}
     function readCache(){
       try{
         const c=JSON.parse(localStorage.getItem(CACHE_KEY));
-        if(c && c.t && Date.now()-c.t<DAY && c.data){apply(c.data);return true;}
+        if(c&&c.t&&Date.now()-c.t<DAY&&c.data){apply(c.data);return true;}
       }catch(e){}
       return false;
     }
-    function fetchLatest(){
-      fetch(API,{headers:{'Accept':'application/vnd.github+json'}})
+    // 数据源 1：站内 version.json（同源，不受 GitHub API 限流）
+    function fromLocal(){
+      return fetch('version.json?t='+Date.now())
+        .then(r=>{if(!r.ok)throw new Error('version.json HTTP '+r.status);return r.json();})
+        .then(d=>{if(d&&d.tag){apply(d);save(d);return true;}return false;})
+        .catch(()=>false);
+    }
+    // 数据源 2：GitHub API（不限流时可拿到更实时的数据，失败也不影响显示）
+    function fromGitHub(){
+      return fetch(API,{headers:{'Accept':'application/vnd.github+json'}})
         .then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();})
         .then(list=>{
-          if(!Array.isArray(list)||!list.length) throw new Error('没有 Release');
-          const latest=list[0].tag_name||FALLBACK_TAG;
-          // 找最近一个真正带 .exe 的 Release，保证下载链接始终可用
+          if(!Array.isArray(list)||!list.length)return false;
+          const latest=list[0].tag_name||FALLBACK.latest;
           let dl=null,asset=null;
           for(const r of list){
             const a=(r.assets||[]).find(x=>/\.exe$/i.test(x.name));
             if(a){dl=r;asset=a;break;}
           }
-          const data=dl
-            ? {latest:latest,tag:dl.tag_name||FALLBACK_TAG,exe:asset.browser_download_url,size:asset.size}
-            : {latest:latest,tag:FALLBACK_TAG,exe:FALLBACK_EXE,size:0};
-          apply(data);
-          try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),data:data}));}catch(e){}
+          if(!dl)return false;
+          const data={latest:latest,tag:dl.tag_name,exe:asset.browser_download_url,size:asset.size};
+          apply(data);save(data);return true;
         })
-        .catch(e=>{
-          if(el('verStatus')) el('verStatus').textContent='（当前显示内置版本 '+FALLBACK_TAG+'，将自动重试）';
-          console.warn('GitHub 版本同步失败:',e);
-        });
+        .catch(()=>false);
     }
-    // 先用缓存实现秒开；缓存过期或不存在时才请求 GitHub
-    if(!readCache()) fetchLatest();
-    // 页面常开时每小时检查一次缓存，约每 24 小时自动刷新版本
-    setInterval(()=>{if(!readCache()) fetchLatest();},60*60*1000);
+    function sync(){
+      // 先用缓存秒开，然后站内文件为准；API 只在站内文件缺失时兜底
+      const cached=readCache();
+      fromLocal().then(ok=>{if(!ok&&!cached) fromGitHub();});
+    }
+    sync();
+    setInterval(sync,60*60*1000); // 页面常开时每小时检查一次
   })();
 </script>
 </body>
