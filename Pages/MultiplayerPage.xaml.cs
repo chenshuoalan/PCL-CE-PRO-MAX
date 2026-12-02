@@ -20,6 +20,7 @@ namespace PceCeProMax.Pages
     {
         private DispatcherTimer? _serverTimer;
         private string _myCode = "";
+        private Task<bool>? _serverStartTask;
 
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
 
@@ -205,12 +206,21 @@ namespace PceCeProMax.Pages
         private void UpdateServerStatus()
         {
             var running = LanServerService.IsRunning;
-            BtnStartServer.IsEnabled = !running;
+            var starting = _serverStartTask is not null || LanServerService.IsStarting;
+            // 下载 jar / 启动 Java 期间按钮必须保持禁用：状态定时器每秒都会跑到这里，
+            // 之前无条件写 !running 会把按钮重新启用，导致重复点击抢同一个临时文件。
+            BtnStartServer.IsEnabled = !running && !starting;
             BtnStopServer.IsEnabled = running;
-            ServerBadge.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
+            ServerBadge.Visibility = running || starting ? Visibility.Visible : Visibility.Collapsed;
+            if (starting) ServerBadgeText.Text = "启动中…";
 
             if (!running)
             {
+                if (starting)
+                {
+                    TxtServerStatus.Text = "正在启动服务端（下载 jar / 等待 Java 就绪）…";
+                    return;
+                }
                 ServerBadgeText.Text = "";
                 TxtServerStatus.Text = "未启动";
                 if (string.IsNullOrEmpty(_myCode)) TxtMyCode.Text = "尚未创建房间";
@@ -236,34 +246,47 @@ namespace PceCeProMax.Pages
             TxtMyCode.Text = _myCode;
         }
 
-        private async Task<bool> EnsureServerAsync()
+        private Task<bool> EnsureServerAsync()
         {
-            if (LanServerService.IsRunning) return true;
+            if (LanServerService.IsRunning) return Task.FromResult(true);
+            if (_serverStartTask is not null) return _serverStartTask;
 
-            var item = CmbServerVersion.SelectedItem as ComboBoxItem;
-            var version = item?.Tag as string ?? "";
-            if (string.IsNullOrWhiteSpace(version))
+            // 启动按钮 / 创建房间 / 开启公网房间 / 自动开服 共用同一次启动，
+            // 重复点击直接等待已有任务，不再并发触发第二次 jar 下载。
+            var task = EnsureServerCoreAsync();
+            _serverStartTask = task;
+            _ = task.ContinueWith(_ =>
             {
-                Show("请先在「联机设置」里选择服务端版本。", InfoBarSeverity.Warning);
-                return false;
-            }
-            if (!int.TryParse(TxtServerPort.Text.Trim(), out var port) || port is < 1 or > 65535)
-            {
-                Show("端口无效，请输入 1-65535 之间的数字。", InfoBarSeverity.Warning);
-                return false;
-            }
-            if (!int.TryParse(TxtServerMemory.Text.Trim(), out var mem) || mem < 512)
-            {
-                Show("内存请填写不小于 512 的数字。", InfoBarSeverity.Warning);
-                return false;
-            }
+                _serverStartTask = null;
+                UpdateServerStatus();
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+            return task;
+        }
 
-            BtnStartServer.IsEnabled = false;
+        private async Task<bool> EnsureServerCoreAsync()
+        {
             try
             {
+                var item = CmbServerVersion.SelectedItem as ComboBoxItem;
+                var version = item?.Tag as string ?? "";
+                if (string.IsNullOrWhiteSpace(version))
+                {
+                    Show("请先在「联机设置」里选择服务端版本。", InfoBarSeverity.Warning);
+                    return false;
+                }
+                if (!int.TryParse(TxtServerPort.Text.Trim(), out var port) || port is < 1 or > 65535)
+                {
+                    Show("端口无效，请输入 1-65535 之间的数字。", InfoBarSeverity.Warning);
+                    return false;
+                }
+                if (!int.TryParse(TxtServerMemory.Text.Trim(), out var mem) || mem < 512)
+                {
+                    Show("内存请填写不小于 512 的数字。", InfoBarSeverity.Warning);
+                    return false;
+                }
+
                 var status = await LanServerService.StartAsync(AppData.Core.Root, version, port, mem,
                     ChkAllowOffline.IsChecked == true, AppendLog);
-                UpdateServerStatus();
                 Show($"服务端已启动（PID {status.Pid}），等待日志出现 Done 后好友即可加入 {status.Address}。",
                     InfoBarSeverity.Success);
                 return true;

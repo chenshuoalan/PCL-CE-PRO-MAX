@@ -30,8 +30,12 @@ namespace PceCeProMax.Core
         private static int _port = 25565;
         private static string _version = "";
         private static bool _ready;
+        private static bool _starting;
+        private static readonly SemaphoreSlim StartGate = new(1, 1);
 
         public static bool IsRunning => _process is not null && !_process.HasExited;
+        public static bool IsStarting => _starting;
+        public static bool IsBusy => IsRunning || _starting;
         public static bool IsReady => IsRunning && _ready;
         public static string RunningVersion => _version;
         public static int RunningPort => _port;
@@ -70,6 +74,23 @@ namespace PceCeProMax.Core
         /// 启动服务器。若 jar 不存在会自动下载官方 server.jar（带 SHA1 校验）。
         /// </summary>
         public static async Task<LanServerStatus> StartAsync(
+            string gameRoot, string version, int port, int memoryMb, bool allowOffline, Action<string> log)
+        {
+            // 同一进程内串行化：下载 jar / 启动 Java 期间重复点击不会再抢同一个临时文件
+            await StartGate.WaitAsync();
+            try
+            {
+                _starting = true;
+                return await StartCoreAsync(gameRoot, version, port, memoryMb, allowOffline, log);
+            }
+            finally
+            {
+                _starting = false;
+                StartGate.Release();
+            }
+        }
+
+        private static async Task<LanServerStatus> StartCoreAsync(
             string gameRoot, string version, int port, int memoryMb, bool allowOffline, Action<string> log)
         {
             if (IsRunning)
@@ -240,25 +261,48 @@ namespace PceCeProMax.Core
             if (string.IsNullOrWhiteSpace(serverUrl))
                 throw new Exception($"{version} 没有可用的官方服务端 jar（部分旧版本/特殊版本不支持）。");
 
-            var tmp = dest + ".pcep.tmp";
-            using (var resp = await Http.GetAsync(serverUrl, HttpCompletionOption.ResponseHeadersRead))
+            // 每次下载用独立临时文件：上次中断的残留、杀软扫描、另一实例都不会
+            // 再让新下载因为「文件被另一个进程占用」而失败。
+            var tmp = dest + ".pcep." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
             {
-                resp.EnsureSuccessStatusCode();
-                await using var src = await resp.Content.ReadAsStreamAsync();
-                await using var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, useAsync: true);
-                await src.CopyToAsync(fs);
-            }
-            if (!string.IsNullOrWhiteSpace(sha1))
-            {
-                using var fs2 = File.OpenRead(tmp);
-                var actual = Convert.ToHexString(SHA1.HashData(fs2)).ToLowerInvariant();
-                if (!string.Equals(actual, sha1, StringComparison.OrdinalIgnoreCase))
+                var dir = Path.GetDirectoryName(dest) ?? "";
+                if (Directory.Exists(dir))
                 {
-                    File.Delete(tmp);
-                    throw new Exception("server.jar SHA1 校验失败，请重试。");
+                    foreach (var old in Directory.GetFiles(dir, Path.GetFileName(dest) + ".pcep*.tmp"))
+                    {
+                        try { File.Delete(old); } catch { /* 被占用就留给系统回收 */ }
+                    }
                 }
+
+                using (var resp = await Http.GetAsync(serverUrl, HttpCompletionOption.ResponseHeadersRead))
+                {
+                    resp.EnsureSuccessStatusCode();
+                    await using var src = await resp.Content.ReadAsStreamAsync();
+                    await using var fs = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write,
+                        FileShare.None, 1 << 16, useAsync: true);
+                    await src.CopyToAsync(fs);
+                    await fs.FlushAsync();
+                }
+                if (!string.IsNullOrWhiteSpace(sha1))
+                {
+                    using var fs2 = File.OpenRead(tmp);
+                    var actual = Convert.ToHexString(SHA1.HashData(fs2)).ToLowerInvariant();
+                    if (!string.Equals(actual, sha1, StringComparison.OrdinalIgnoreCase))
+                        throw new Exception("server.jar SHA1 校验失败，请重试。");
+                }
+                File.Move(tmp, dest, true);
             }
-            File.Move(tmp, dest, true);
+            catch (IOException ex)
+            {
+                try { File.Delete(tmp); } catch { }
+                throw new IOException("下载 server.jar 时文件被占用或读写失败：" + ex.Message, ex);
+            }
+            catch
+            {
+                try { File.Delete(tmp); } catch { }
+                throw;
+            }
         }
 
         private static async Task<int> GetJavaMajorAsync(string version)
