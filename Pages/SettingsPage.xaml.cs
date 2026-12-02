@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
@@ -30,8 +31,19 @@ namespace PceCeProMax.Pages
             SldBgDim.Value = Math.Clamp(s.BackgroundDim, 0, 90);
             TxtBgDim.Text = ((int)SldBgDim.Value) + "%";
             RefreshBgPreview();
+            LoadBgGallery();
             TxtAboutStats.Text = "软件总启动次数：" + s.LaunchCount;
             ListJavas();
+
+            // 调试辅助：PCEP_SETTINGS_TAB=theme 直接进入个性化分组
+            if (Environment.GetEnvironmentVariable("PCEP_SETTINGS_TAB") == "theme")
+            {
+                PanelLaunch.Visibility = Visibility.Collapsed;
+                PanelJava.Visibility = Visibility.Collapsed;
+                PanelManage.Visibility = Visibility.Collapsed;
+                PanelTheme.Visibility = Visibility.Visible;
+                PanelAbout.Visibility = Visibility.Collapsed;
+            }
         }
 
         private void BtnGroup_Click(object sender, RoutedEventArgs e)
@@ -198,26 +210,38 @@ namespace PceCeProMax.Pages
                 InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(AppData.Win));
                 foreach (var ext in BgExtensions) picker.FileTypeFilter.Add(ext);
                 picker.SuggestedStartLocation = PickerLocationId.PicturesLibrary;
-                var file = await picker.PickSingleFileAsync();
-                if (file is null) return;
+                var files = await picker.PickMultipleFilesAsync();
+                if (files is null || files.Count == 0) return;
 
                 var dir = Path.Combine(AppSettings.AppDir, "backgrounds");
                 Directory.CreateDirectory(dir);
-                var fileExt = Path.GetExtension(file.Path);
-                if (string.IsNullOrWhiteSpace(fileExt)) fileExt = ".png";
-                var target = Path.Combine(dir, "bg" + fileExt.ToLowerInvariant());
-                foreach (var old in Directory.GetFiles(dir, "bg.*"))
+                string? first = null;
+                foreach (var file in files)
                 {
-                    if (string.Equals(old, target, StringComparison.OrdinalIgnoreCase)) continue;
-                    try { File.Delete(old); } catch { }
+                    var ext = Path.GetExtension(file.Path).ToLowerInvariant();
+                    if (string.IsNullOrWhiteSpace(ext)) ext = ".png";
+                    var baseName = Path.GetFileNameWithoutExtension(file.Path);
+                    if (string.IsNullOrWhiteSpace(baseName)) baseName = "bg";
+                    var target = Path.Combine(dir, baseName + ext);
+                    var i = 1;
+                    while (File.Exists(target) &&
+                           !string.Equals(Path.GetFullPath(target), Path.GetFullPath(file.Path), StringComparison.OrdinalIgnoreCase))
+                        target = Path.Combine(dir, baseName + "_" + i++ + ext);
+                    if (!string.Equals(Path.GetFullPath(target), Path.GetFullPath(file.Path), StringComparison.OrdinalIgnoreCase))
+                        File.Copy(file.Path, target, true);
+                    first ??= target;
                 }
-                File.Copy(file.Path, target, true);
 
-                AppData.Settings.BackgroundPath = target;
-                AppData.Settings.Save();
-                AppData.Win?.ApplyBackground();
+                // 一次添加多张时，自动切到第一张；只添加一张时也立即生效
+                if (first is not null)
+                {
+                    AppData.Settings.BackgroundPath = first;
+                    AppData.Settings.Save();
+                    AppData.Win?.ApplyBackground();
+                    AppData.Log("√ 已添加 " + files.Count + " 张背景，当前：" + Path.GetFileName(first));
+                }
                 RefreshBgPreview();
-                AppData.Log("√ 自定义背景已应用：" + Path.GetFileName(target));
+                LoadBgGallery();
             }
             catch (Exception ex) { AppData.Log("× 设置背景失败：" + ex.Message); }
         }
@@ -228,7 +252,84 @@ namespace PceCeProMax.Pages
             AppData.Settings.Save();
             AppData.Win?.ApplyBackground();
             RefreshBgPreview();
-            AppData.Log("√ 已恢复默认背景。");
+            LoadBgGallery();
+            AppData.Log("√ 已恢复默认背景（收藏的图片仍保留）。");
+        }
+
+        private sealed class BgItem
+        {
+            public string Path { get; set; } = "";
+            public string Name { get; set; } = "";
+            public string Label { get; set; } = "";
+            public BitmapImage? Thumb { get; set; }
+            public SolidColorBrush BorderBrush { get; set; } =
+                new SolidColorBrush(Windows.UI.Color.FromArgb(255, 0x3A, 0x44, 0x68));
+        }
+
+        private void LoadBgGallery()
+        {
+            var dir = Path.Combine(AppSettings.AppDir, "backgrounds");
+            var items = new List<BgItem>();
+            var current = AppData.Settings.BackgroundPath ?? "";
+            if (Directory.Exists(dir))
+            {
+                foreach (var f in Directory.GetFiles(dir).OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                {
+                    var ext = Path.GetExtension(f).ToLowerInvariant();
+                    if (!BgExtensions.Contains(ext)) continue;
+                    var isVideo = IsVideoBg(f);
+                    BitmapImage? thumb = null;
+                    if (!isVideo && ext != ".gif")
+                    {
+                        try
+                        {
+                            var bi = new BitmapImage { DecodePixelWidth = 160 };
+                            bi.UriSource = new Uri(f);
+                            thumb = bi;
+                        }
+                        catch { thumb = null; }
+                    }
+                    var active = string.Equals(f, current, StringComparison.OrdinalIgnoreCase);
+                    items.Add(new BgItem
+                    {
+                        Path = f,
+                        Name = Path.GetFileName(f),
+                        Label = (isVideo ? "▶ " : "") + Path.GetFileNameWithoutExtension(f),
+                        Thumb = thumb,
+                        BorderBrush = new SolidColorBrush(active
+                            ? Windows.UI.Color.FromArgb(255, 0x5B, 0x67, 0xDB)
+                            : Windows.UI.Color.FromArgb(255, 0x3A, 0x44, 0x68))
+                    });
+                }
+            }
+            BgGallery.ItemsSource = items;
+            TxtBgEmpty.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void BgThumb_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button b || b.Tag is not string path || !File.Exists(path)) return;
+            AppData.Settings.BackgroundPath = path;
+            AppData.Settings.Save();
+            AppData.Win?.ApplyBackground();
+            RefreshBgPreview();
+            LoadBgGallery();
+            AppData.Log("√ 已切换背景：" + Path.GetFileName(path));
+        }
+
+        private void BgDelete_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not Button b || b.Tag is not string path) return;
+            try { File.Delete(path); } catch (Exception ex) { AppData.Log("× 删除背景失败：" + ex.Message); return; }
+            if (string.Equals(AppData.Settings.BackgroundPath, path, StringComparison.OrdinalIgnoreCase))
+            {
+                AppData.Settings.BackgroundPath = "";
+                AppData.Settings.Save();
+                AppData.Win?.ApplyBackground();
+            }
+            RefreshBgPreview();
+            LoadBgGallery();
+            AppData.Log("√ 已删除背景：" + Path.GetFileName(path));
         }
 
         private void SldBgDim_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)

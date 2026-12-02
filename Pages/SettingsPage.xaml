@@ -191,6 +191,54 @@
                                     </StackPanel>
                                 </StackPanel>
                             </Grid>
+
+                            <!-- 背景图库：多张图片，点击即换 -->
+                            <Border BorderBrush="#2C3656" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+                                <StackPanel Spacing="8">
+                                    <Grid>
+                                        <TextBlock Text="我的背景" FontSize="12.5" Foreground="#C9D3EC"
+                                                   HorizontalAlignment="Left" />
+                                        <TextBlock Text="点缩略图切换 · 右上角 × 删除" FontSize="11"
+                                                   Foreground="#8FA0C4" HorizontalAlignment="Right" />
+                                    </Grid>
+                                    <ItemsControl x:Name="BgGallery">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <ItemsWrapGrid Orientation="Horizontal" ItemWidth="104" ItemHeight="74" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Grid Width="96" Height="66" Margin="0,0,8,8">
+                                                    <Button Padding="0" CornerRadius="6" BorderThickness="2"
+                                                            BorderBrush="{Binding BorderBrush}" Background="#10162A"
+                                                            Click="BgThumb_Click" Tag="{Binding Path=Path}"
+                                                            HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                            ToolTipService.ToolTip="{Binding Name}">
+                                                        <Grid>
+                                                            <Image Source="{Binding Thumb}" Stretch="UniformToFill" />
+                                                            <Border Background="#C4000000" VerticalAlignment="Bottom"
+                                                                    Padding="4,2">
+                                                                <TextBlock Text="{Binding Label}" FontSize="10"
+                                                                           Foreground="#DCE3F5"
+                                                                           HorizontalAlignment="Center"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                            </Border>
+                                                        </Grid>
+                                                    </Button>
+                                                    <Button Content="×" Width="18" Height="18" Padding="0"
+                                                            CornerRadius="9" Margin="0,-4,-4,0"
+                                                            HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                            Background="#DD3A4468" Foreground="#E9EDF8" FontSize="11"
+                                                            Click="BgDelete_Click" Tag="{Binding Path=Path}" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock x:Name="TxtBgEmpty" Text="还没有收藏的背景，点上面的「选择图片 / 视频」添加。"
+                                               FontSize="11.5" Foreground="#8FA0C4" Visibility="Collapsed" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </Border>
                 </StackPanel>
