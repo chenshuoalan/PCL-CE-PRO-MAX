@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "product": "PCL CE Pro Max",
-  "downloadEnabled": true,
+  "downloadEnabled": false,
   "forceUpdate": false,
   "minVersion": "",
   "updateUrl": "https://github.com/chenshuoalan/PCL-CE-PRO-MAX/releases/latest",
-  "notice": "",
+  "notice": "因网络地区限制，游戏下载功能已临时关闭，请稍后再试。",
   "forcedMessage": "",
-  "rev": 14,
-  "updatedAt": "2026-12-03T05:25:28Z",
-  "updatedBy": "test cleanup"
+  "rev": 15,
+  "updatedAt": "2026-12-03T05:35:37Z",
+  "updatedBy": "PCL CE Pro Max Remote Console"
 }
