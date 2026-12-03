@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using PceCeProMax.Core;
 using PceCeProMax.Pages;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace PceCeProMax
@@ -49,6 +50,36 @@ namespace PceCeProMax
             };
             ApplyAccent(AppData.Settings.AccentColor);
             ApplyBackground();
+
+            // 启动时异步拉取远程开关（失败一律宽容放行），完成后若要求强制更新则弹窗提示
+            RemoteConfig.EnsureFetched(s =>
+            {
+                if (!RemoteConfig.NeedsForceUpdate) return;
+                RootFrame.DispatcherQueue.TryEnqueue(async () =>
+                {
+                    try
+                    {
+                        var msg = string.IsNullOrWhiteSpace(s.ForcedMessage)
+                            ? $"当前版本 v{RemoteConfig.AppVersion} 已不再受支持，请更新到新版本后继续使用。"
+                            : s.ForcedMessage;
+                        var d = new ContentDialog
+                        {
+                            Title = "需要更新启动器",
+                            Content = msg,
+                            PrimaryButtonText = "前往下载",
+                            CloseButtonText = "稍后",
+                            XamlRoot = RootFrame.XamlRoot
+                        };
+                        if (await d.ShowAsync() == ContentDialogResult.Primary)
+                        {
+                            var url = string.IsNullOrWhiteSpace(s.UpdateUrl)
+                                ? "https://github.com/chenshuoalan/PCL-CE-PRO-MAX/releases/latest" : s.UpdateUrl;
+                            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                        }
+                    }
+                    catch (Exception ex) { AppData.Log("[远程开关] 强制更新弹窗异常：" + ex.Message); }
+                });
+            });
             RootFrame.NavigationFailed += (s, e) =>
                 AppData.Log($"[导航失败] {e.SourcePageType?.Name}：{e.Exception}");
             SelectNav("launch");

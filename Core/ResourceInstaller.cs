@@ -18,6 +18,12 @@ namespace PceCeProMax.Core
 
         public static async Task InstallAsync(RowItem item, string mode, XamlRoot root, string? preferredVersion = null)
         {
+            // 远程开关统一守卫：覆盖下载页、预览页、收藏夹等所有调用方
+            var rc = RemoteConfig.Current;
+            if (rc.Loaded && !rc.DownloadEnabled)
+                throw new Exception("下载功能已由维护者临时关闭：" +
+                    (string.IsNullOrWhiteSpace(rc.Notice) ? "请稍后再试。" : rc.Notice));
+
             var versions = await AppData.Core.GetModrinthProjectVersionsAsync(item.Payload, null);
             if (versions.Count == 0)
                 throw new Exception("该资源没有可下载的文件。");

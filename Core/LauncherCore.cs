@@ -40,6 +40,16 @@ namespace PceCeProMax.Core
             _log = log;
         }
 
+        /// <summary>远程开关统一守卫：维护者关闭下载时，所有主动下载/安装入口都会被拦截。
+        /// 启动游戏时的 EnsureFilesAsync 不在此列，已安装的版本仍可正常游玩。</summary>
+        private void GuardDownload()
+        {
+            var s = RemoteConfig.Current;
+            if (s.Loaded && !s.DownloadEnabled)
+                throw new Exception("下载功能已由维护者临时关闭：" +
+                    (string.IsNullOrWhiteSpace(s.Notice) ? "请稍后再试。" : s.Notice));
+        }
+
         private void Report(double? pct)
         {
             try { Progress?.Invoke(pct); } catch { }
@@ -262,6 +272,7 @@ namespace PceCeProMax.Core
 
         public async Task InstallAsync(McVersionInfo v)
         {
+            GuardDownload();
             Directory.CreateDirectory(VersionsDir);
             var dir = Path.Combine(VersionsDir, v.Id);
             Directory.CreateDirectory(dir);
@@ -868,6 +879,7 @@ namespace PceCeProMax.Core
         /// <summary>安装 Fabric（或 Legacy Fabric），loaderVersion 传 "latest" 取最新。</summary>
         public async Task InstallFabricAsync(string mcVersion, string loaderVersion, bool legacy = false)
         {
+            GuardDownload();
             await EnsureVersionJsonAsync(mcVersion);
 
             string baseMeta = legacy ? "https://meta.legacyfabric.net/v2" : "https://meta.fabricmc.net/v2";
@@ -923,6 +935,7 @@ namespace PceCeProMax.Core
         /// <summary>下载 Forge 安装器并执行静默安装（--installClient）。</summary>
         public async Task InstallForgeAsync(string mcVersion, string forgeVersion, string? sha1)
         {
+            GuardDownload();
             var name = $"{mcVersion}-{forgeVersion}";
             var installer = Path.Combine(Root, "forge-installer", name, $"forge-{name}-installer.jar");
             var url = $"https://bmclapi2.bangbang93.com/maven/net/minecraftforge/forge/{name}/forge-{name}-installer.jar";
@@ -989,6 +1002,7 @@ namespace PceCeProMax.Core
         /// <summary>下载 OptiFine 安装器并用 Java 打开图形安装界面（用户点 Install 即完成）。</summary>
         public async Task InstallOptiFineAsync(string mcVersion, string type, string patch, string fileName)
         {
+            GuardDownload();
             var dir = Path.Combine(Root, "optifine");
             Directory.CreateDirectory(dir);
             var dest = Path.Combine(dir, string.IsNullOrEmpty(fileName) ? $"OptiFine_{mcVersion}_{type}_{patch}.jar" : fileName);
@@ -1037,6 +1051,7 @@ namespace PceCeProMax.Core
         /// <summary>下载 NeoForge 安装器并执行静默安装。</summary>
         public async Task InstallNeoForgeAsync(string ver)
         {
+            GuardDownload();
             var installer = Path.Combine(Root, "forge-installer", "neoforge-" + ver, $"neoforge-{ver}-installer.jar");
             var url = $"https://maven.neoforged.net/releases/net/neoforged/neoforge/{ver}/neoforge-{ver}-installer.jar";
             _log("下载 NeoForge 安装器 ...");
@@ -1187,6 +1202,7 @@ namespace PceCeProMax.Core
         /// <summary>下载 Modrinth 文件到游戏目录的某个子目录（mods / resourcepacks / shaderpacks / datapacks）。</summary>
         public async Task DownloadModrinthFileAsync(ModrinthFile f, string subDir)
         {
+            GuardDownload();
             var dest = Path.Combine(Root, subDir, f.FileName);
             _log($"下载 {f.FileName} ...");
             Report(null);
@@ -1197,6 +1213,7 @@ namespace PceCeProMax.Core
         /// <summary>安装 Modrinth 整合包（.mrpack）：解压 overrides、按索引下载 mod、自动装 Fabric。</summary>
         public async Task InstallModpackAsync(string mrpackPath)
         {
+            GuardDownload();
             _log($"开始导入整合包：{Path.GetFileName(mrpackPath)}");
             var tempDir = Path.Combine(Path.GetTempPath(), "pcep-modpack-" + Guid.NewGuid().ToString("N")[..8]);
             ZipFile.ExtractToDirectory(mrpackPath, tempDir, true);

@@ -12,6 +12,7 @@ namespace PceCeProMax.Pages
         private bool _busy;
         private string _inlineLoader = "vanilla";
         private bool _rowButtonPressed;
+        private bool _remoteBlocked;   // 远程配置要求关闭下载时置位，统一压制所有按钮启用逻辑
 
         private static readonly string[] PopularMC =
             { "1.21.1", "1.21", "1.20.1", "1.20.4", "1.19.2", "1.18.2", "1.16.5", "1.12.2", "1.8.9", "1.7.10" };
@@ -23,6 +24,92 @@ namespace PceCeProMax.Pages
             AppData.LogAppended += OnLog;
             SetMode("mc");
             _ = LoadVanillaAsync();
+
+            // 拉取维护者在 GitHub 上设置的远程开关；回调里只更新 UI，绝不在拉取失败时禁用功能
+            RemoteConfig.EnsureFetched(_ => DispatcherQueue.TryEnqueue(ApplyRemoteState));
+            ApplyRemoteState();
+        }
+
+        // ================= 远程下载开关 =================
+
+        /// <summary>是否允许执行下载/安装。关闭时弹出提示并阻止所有下载入口。</summary>
+        private bool DownloadAllowed()
+        {
+            var s = RemoteConfig.Current;
+            if (s.Loaded && !s.DownloadEnabled)
+            {
+                AppData.Log("[远程开关] 下载已被维护者关闭：" + (string.IsNullOrWhiteSpace(s.Notice) ? "请稍后再试。" : s.Notice));
+                _ = ShowRemoteBlockedAsync(s);
+                return false;
+            }
+            return true;
+        }
+
+        private async Task ShowRemoteBlockedAsync(RemoteConfig.State s)
+        {
+            try
+            {
+                var msg = string.IsNullOrWhiteSpace(s.Notice)
+                    ? "维护者已临时关闭下载功能，请稍后再试。"
+                    : s.Notice;
+                var d = new ContentDialog
+                {
+                    Title = "下载功能已关闭",
+                    Content = msg + "\n\n（该状态由远程配置控制，点下载页的「重新检查」可刷新）",
+                    CloseButtonText = "知道了",
+                    XamlRoot = XamlRoot
+                };
+                await d.ShowAsync();
+            }
+            catch { }
+        }
+
+        /// <summary>统一的按钮启用入口：远程关闭时压制所有启用请求，避免被异步加载逻辑重新点亮。</summary>
+        private void SetDlEnabled(bool value, bool startDownload = false)
+        {
+            var b = startDownload ? BtnStartDownload : BtnDownload;
+            if (b is not null) b.IsEnabled = value && !_remoteBlocked;
+        }
+
+        /// <summary>把远程状态反映到界面：公告横幅 + 禁用所有下载/安装按钮。</summary>
+        private void ApplyRemoteState()
+        {
+            var s = RemoteConfig.Current;
+            bool blocked = s.Loaded && !s.DownloadEnabled;
+            _remoteBlocked = blocked;
+            RemoteNoticeBar.Visibility = blocked ? Visibility.Visible : Visibility.Collapsed;
+            if (blocked)
+                RemoteNoticeText.Text = string.IsNullOrWhiteSpace(s.Notice)
+                    ? "维护者已临时关闭下载功能，请稍后再试。"
+                    : s.Notice;
+
+            // 所有下载入口统一禁用（列表内的安装按钮通过 DownloadAllowed 拦截）
+            SetDlEnabled(ListVersions.SelectedItems.Count > 0);
+            SetDlEnabled(false, startDownload: true);
+            BtnSearch.IsEnabled = !blocked;
+            if (blocked)
+                TxtStatus.Text = "下载功能已由维护者关闭";
+        }
+
+        private async void RemoteRefreshBtn_Click(object sender, RoutedEventArgs e)
+        {
+            RemoteRefreshBtn.IsEnabled = false;
+            TxtStatus.Text = "正在重新检查远程配置…";
+            try
+            {
+                await RemoteConfig.RefreshAsync();
+                ApplyRemoteState();
+                var s = RemoteConfig.Current;
+                TxtStatus.Text = s.Loaded
+                    ? $"远程配置 rev {s.Rev}：下载" + (s.DownloadEnabled ? "已开启" : "已关闭")
+                    : "无法读取远程配置，保持默认（允许下载）";
+            }
+            catch (Exception ex)
+            {
+                TxtStatus.Text = "检查失败：" + ex.Message;
+                ApplyRemoteState();
+            }
+            finally { RemoteRefreshBtn.IsEnabled = true; }
         }
 
         // ================= 模式管理 =================
@@ -128,7 +215,7 @@ namespace PceCeProMax.Pages
         {
             if (_busy) return;
             _busy = true;
-            BtnDownload.IsEnabled = false;
+            SetDlEnabled(false);
             Ring.IsActive = true;
             TxtStatus.Text = "正在获取版本列表…";
             SetProgress(null);
@@ -149,7 +236,7 @@ namespace PceCeProMax.Pages
                 _busy = false;
                 if (ListVersions is not null)
                 {
-                    BtnDownload.IsEnabled = ListVersions.SelectedItems.Count > 0;
+                    SetDlEnabled(ListVersions.SelectedItems.Count > 0);
                     Ring.IsActive = false;
                     SetProgress(0);
                 }
@@ -162,7 +249,7 @@ namespace PceCeProMax.Pages
         {
             if (_busy) return;
             _busy = true;
-            BtnDownload.IsEnabled = false;
+            SetDlEnabled(false);
             Ring.IsActive = true;
             TxtStatus.Text = "正在获取列表…";
             SetProgress(null);
@@ -207,7 +294,7 @@ namespace PceCeProMax.Pages
                 _busy = false;
                 if (ListVersions is not null)
                 {
-                    BtnDownload.IsEnabled = ListVersions.SelectedItems.Count > 0;
+                    SetDlEnabled(ListVersions.SelectedItems.Count > 0);
                     Ring.IsActive = false;
                     SetProgress(0);
                 }
@@ -244,7 +331,7 @@ namespace PceCeProMax.Pages
             TxtStatus.Text = rows.Count == 0
                 ? "收藏夹是空的：在模组/光影/资源包等列表里点击「收藏」即可加入"
                 : $"共 {rows.Count} 个收藏，选中后点「下载所选收藏」";
-            if (BtnDownload is not null) BtnDownload.IsEnabled = rows.Count > 0;
+            SetDlEnabled(rows.Count > 0);
         }
 
         private static string TypeCn(string t) => t switch
@@ -322,7 +409,7 @@ namespace PceCeProMax.Pages
             }).ToList();
             ListVersions.ItemsSource = rows;
             TxtStatus.Text = $"精选 {rows.Count} 个世界模板 · 也可在上方输入关键词回车搜索更多";
-            if (BtnDownload is not null) BtnDownload.IsEnabled = ListVersions.SelectedItems.Count > 0;
+            SetDlEnabled(ListVersions.SelectedItems.Count > 0);
         }
 
         private string Filter => (CmbFilter.SelectedItem as ComboBoxItem)?.Tag as string ?? "release";
@@ -527,6 +614,7 @@ namespace PceCeProMax.Pages
         /// <summary>原版 + 所选加载器一键安装（加载器取该 MC 版本的最新稳定版）。</summary>
         private async Task InstallVersionWithLoaderAsync()
         {
+            if (!DownloadAllowed()) return;
             if (_busy || ListVersions is null) return;
             if (ListVersions.SelectedItem is not RowItem item)
             {
@@ -541,7 +629,7 @@ namespace PceCeProMax.Pages
             }
 
             _busy = true;
-            BtnStartDownload.IsEnabled = false;
+            SetDlEnabled(false, startDownload: true);
             TxtStatus.Text = $"正在安装 {version.Id}（{_inlineLoader}）…";
             SetProgress(null);
             try
@@ -589,7 +677,7 @@ namespace PceCeProMax.Pages
             finally
             {
                 _busy = false;
-                BtnStartDownload.IsEnabled = true;
+                SetDlEnabled(true, startDownload: true);
                 SetProgress(0);
             }
         }
@@ -620,8 +708,9 @@ namespace PceCeProMax.Pages
         {
             if ((sender as FrameworkElement)?.DataContext is not RowItem item) return;
             if (_busy) return;
+            if (!DownloadAllowed()) return;   // 远程开关：列表内「安装」按钮同样拦截
             _busy = true;
-            BtnDownload.IsEnabled = false;
+            SetDlEnabled(false);
             TxtStatus.Text = "正在准备安装 " + item.Title + " …";
             try
             {
@@ -638,7 +727,7 @@ namespace PceCeProMax.Pages
             finally
             {
                 _busy = false;
-                BtnDownload.IsEnabled = true;
+                SetDlEnabled(true);
             }
         }
 
@@ -647,6 +736,7 @@ namespace PceCeProMax.Pages
         private async Task InstallSelectedAsync()
         {
             if (_busy || ListVersions is null) return;
+            if (!DownloadAllowed()) return;   // 远程开关：即使绕过按钮也能拦下并给出友好提示
             if (ListVersions.SelectedItem is not RowItem item)
             {
                 AppData.Log("请先在列表中选择一个条目（双击可直接下载）。");
@@ -654,7 +744,7 @@ namespace PceCeProMax.Pages
             }
 
             _busy = true;
-            BtnDownload.IsEnabled = false;
+            SetDlEnabled(false);
             SetProgress(null);
             TxtStatus.Text = "正在处理 " + item.Title + " …";
             try
@@ -728,7 +818,7 @@ namespace PceCeProMax.Pages
             finally
             {
                 _busy = false;
-                if (BtnDownload is not null) BtnDownload.IsEnabled = true;
+                SetDlEnabled(true);
                 SetProgress(0);
             }
         }

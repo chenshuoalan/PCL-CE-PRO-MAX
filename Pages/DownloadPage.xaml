@@ -185,6 +185,28 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
+            <!-- Row 0：远程公告横幅 + 搜索过滤 -->
+            <StackPanel Grid.Row="0" Spacing="10">
+            <!-- 远程开关公告横幅：维护者关闭下载时显示 -->
+            <Border x:Name="RemoteNoticeBar" Visibility="Collapsed"
+                     Background="#664A2733" BorderBrush="#8A5A4A" BorderThickness="1" CornerRadius="8" Padding="14,10">
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE7BA;" FontSize="18" Foreground="#FFB4A0" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="下载功能已由维护者临时关闭" FontSize="13.5" FontWeight="SemiBold" Foreground="#FFD8CC" />
+                        <TextBlock x:Name="RemoteNoticeText" Text="" FontSize="12" Foreground="#D9B8AC" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Button x:Name="RemoteRefreshBtn" Grid.Column="2" Content="重新检查" Padding="12,6"
+                            CornerRadius="6" FontSize="12" Click="RemoteRefreshBtn_Click"
+                            Background="#663A2A2A" BorderBrush="#6A4A40" Foreground="#E8C4B8" />
+                </Grid>
+            </Border>
+
             <!-- 搜索 + 过滤 -->
             <StackPanel Spacing="8">
                 <Grid ColumnSpacing="8">
@@ -226,6 +248,7 @@
                         <FontIcon Glyph="&#xE72C;" FontSize="14" Foreground="#C9D3EC" />
                     </Button>
                 </StackPanel>
+            </StackPanel>
             </StackPanel>
 
             <!-- 加载/进度 + 版本安装选项 -->
