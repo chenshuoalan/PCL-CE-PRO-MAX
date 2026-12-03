@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "product": "PCL CE Pro Max",
-  "downloadEnabled": true,
-  "forceUpdate": false,
+  "downloadEnabled": false,
+  "forceUpdate": true,
   "minVersion": "",
   "updateUrl": "https://github.com/chenshuoalan/PCL-CE-PRO-MAX/releases/latest",
-  "notice": "",
+  "notice": "\u56E0\u7F51\u7EDC\u5730\u533A\u9650\u5236\uFF0C\u6E38\u620F\u4E0B\u8F7D\u529F\u80FD\u5DF2\u4E34\u65F6\u5173\u95ED\uFF0C\u8BF7\u7A0D\u540E\u518D\u8BD5\u3002",
   "forcedMessage": "",
-  "rev": 8,
-  "updatedAt": "2026-12-03T05:22:13Z",
-  "updatedBy": "PCL CE Pro Max Remote Console"
+  "rev": 9,
+  "updatedAt": "2026-12-03T05:22:58Z",
+  "updatedBy": "PCL CE Pro Max \u63A7\u5236\u53F0"
 }
