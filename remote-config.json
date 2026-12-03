@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "product": "PCL CE Pro Max",
-  "downloadEnabled": false,
+  "downloadEnabled": true,
   "forceUpdate": false,
   "minVersion": "",
   "updateUrl": "https://github.com/chenshuoalan/PCL-CE-PRO-MAX/releases/latest",
   "notice": "",
   "forcedMessage": "",
-  "rev": 7,
-  "updatedAt": "2026-12-03T05:22:05Z",
+  "rev": 8,
+  "updatedAt": "2026-12-03T05:22:13Z",
   "updatedBy": "PCL CE Pro Max Remote Console"
 }
