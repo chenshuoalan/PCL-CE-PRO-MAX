@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "product": "PCL CE Pro Max",
-  "downloadEnabled": true,
+  "downloadEnabled": false,
   "forceUpdate": false,
   "minVersion": "",
   "updateUrl": "https://github.com/chenshuoalan/PCL-CE-PRO-MAX/releases/latest",
   "notice": "",
   "forcedMessage": "",
-  "rev": 11,
-  "updatedAt": "2026-12-03T05:24:19Z",
-  "updatedBy": "test cleanup"
+  "rev": 12,
+  "updatedAt": "2026-12-03T05:25:12Z",
+  "updatedBy": "PCL CE Pro Max \u63A7\u5236\u53F0"
 }
