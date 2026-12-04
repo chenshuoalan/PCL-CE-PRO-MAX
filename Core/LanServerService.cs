@@ -116,7 +116,7 @@ namespace PceCeProMax.Core
 
             // eula 必须接受，否则服务端会立刻退出
             File.WriteAllText(Path.Combine(dir, "eula.txt"),
-                "# 由 PCL2 Pro Max 自动生成\neula=true\n");
+                "# 由 PCL Pro Max 自动生成\neula=true\n");
 
             // server.properties：保留用户已手动修改过的文件，只在首次生成时写入默认值
             var props = Path.Combine(dir, "server.properties");
@@ -126,7 +126,7 @@ namespace PceCeProMax.Core
                 {
                     $"server-port={port}",
                     "server-ip=0.0.0.0",
-                    $"motd=PCL2 Pro Max - {_version}",
+                    $"motd=PCL Pro Max - {_version}",
                     $"online-mode={(allowOffline ? "false" : "true")}",
                     "allow-flight=true",
                     "max-players=20",

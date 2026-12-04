@@ -17,16 +17,16 @@ namespace PceCeProMax.Core
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(8) };
 
         // 按「实时性 + 国内可达性」排序；GitHub Contents API 对公开仓库可匿名实时读取。
-        // 仓库已从 PCL-CE-PRO-MAX 更名为 PCL2-PRO-MAX，新旧地址都保留：
+        // 仓库已从 PCL-CE-PRO-MAX 更名为 PCL-PRO-MAX，新旧地址都保留：
         // 改名完成后旧地址仍会被 GitHub 重定向，因此两套地址在任何阶段都能取到配置。
         private static readonly string[] Sources =
         {
-            "https://api.github.com/repos/chenshuoalan/PCL2-PRO-MAX/contents/remote-config.json?ref=main",
+            "https://api.github.com/repos/chenshuoalan/PCL-PRO-MAX/contents/remote-config.json?ref=main",
             "https://api.github.com/repos/chenshuoalan/PCL-CE-PRO-MAX/contents/remote-config.json?ref=main",
-            "https://gcore.jsdelivr.net/gh/chenshuoalan/PCL2-PRO-MAX@main/remote-config.json",
-            "https://fastly.jsdelivr.net/gh/chenshuoalan/PCL2-PRO-MAX@main/remote-config.json",
-            "https://cdn.jsdelivr.net/gh/chenshuoalan/PCL2-PRO-MAX@main/remote-config.json",
-            "https://raw.githubusercontent.com/chenshuoalan/PCL2-PRO-MAX/main/remote-config.json",
+            "https://gcore.jsdelivr.net/gh/chenshuoalan/PCL-PRO-MAX@main/remote-config.json",
+            "https://fastly.jsdelivr.net/gh/chenshuoalan/PCL-PRO-MAX@main/remote-config.json",
+            "https://cdn.jsdelivr.net/gh/chenshuoalan/PCL-PRO-MAX@main/remote-config.json",
+            "https://raw.githubusercontent.com/chenshuoalan/PCL-PRO-MAX/main/remote-config.json",
             "https://raw.githubusercontent.com/chenshuoalan/PCL-CE-PRO-MAX/main/remote-config.json",
         };
 
@@ -43,7 +43,7 @@ namespace PceCeProMax.Core
             public string MinVersion { get; set; } = "";
             public string Notice { get; set; } = "";
             public string ForcedMessage { get; set; } = "";
-            public string UpdateUrl { get; set; } = "https://github.com/chenshuoalan/PCL2-PRO-MAX/releases/latest";
+            public string UpdateUrl { get; set; } = "https://github.com/chenshuoalan/PCL-PRO-MAX/releases/latest";
             public int Rev { get; set; }
             public string Source { get; set; } = "";
 
@@ -227,7 +227,7 @@ namespace PceCeProMax.Core
                 Notice = Str("notice"),
                 ForcedMessage = Str("forcedMessage"),
                 UpdateUrl = string.IsNullOrWhiteSpace(Str("updateUrl"))
-                    ? "https://github.com/chenshuoalan/PCL2-PRO-MAX/releases/latest" : Str("updateUrl"),
+                    ? "https://github.com/chenshuoalan/PCL-PRO-MAX/releases/latest" : Str("updateUrl"),
                 Rev = Int("rev"),
                 Source = host,
             };

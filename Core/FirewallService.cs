@@ -11,7 +11,7 @@ namespace PceCeProMax.Core
     /// </summary>
     public static class FirewallService
     {
-        private const string RulePrefix = "PCL2 Pro Max - MC ";
+        private const string RulePrefix = "PCL Pro Max - MC ";
 
         public static bool IsAdmin()
         {

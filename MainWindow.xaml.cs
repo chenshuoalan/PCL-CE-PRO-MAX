@@ -93,7 +93,7 @@ namespace PceCeProMax
                         if (await d.ShowAsync() == ContentDialogResult.Primary)
                         {
                             var url = string.IsNullOrWhiteSpace(s.UpdateUrl)
-                                ? "https://github.com/chenshuoalan/PCL2-PRO-MAX/releases/latest" : s.UpdateUrl;
+                                ? "https://github.com/chenshuoalan/PCL-PRO-MAX/releases/latest" : s.UpdateUrl;
                             Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
                         }
                     }

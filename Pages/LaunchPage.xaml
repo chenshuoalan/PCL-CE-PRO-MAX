@@ -108,7 +108,7 @@
                     <Border Background="#59000000" />
                     <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="2">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10">
-                            <TextBlock Text="PCL2" FontSize="40" FontWeight="Bold" Foreground="#FFFFFF" />
+                            <TextBlock Text="PCL" FontSize="40" FontWeight="Bold" Foreground="#FFFFFF" />
                             <Border Background="#FFFFFF" CornerRadius="6" Padding="10,4"
                                     VerticalAlignment="Center">
                                 <TextBlock Text="Pro Max" FontSize="20" FontWeight="Bold" Foreground="#5B67DB" />
@@ -133,7 +133,7 @@
                         </Button>
                     </Grid>
                     <Border Height="2" Background="#5B67DB" CornerRadius="1" Margin="0,12,0,16" />
-                    <TextBlock Text="欢迎来到 PCL2 Pro Max！本版本基于 PCL2 的界面与交互风格打造，由独立开发者用 WinUI 3 重写，功能更全面、体验更流畅。"
+                    <TextBlock Text="欢迎来到 PCL Pro Max！本版本基于 PCL2 的界面与交互风格打造，由独立开发者用 WinUI 3 重写，功能更全面、体验更流畅。"
                                FontSize="14" Foreground="#DDE3F5" TextWrapping="Wrap" LineHeight="26" />
                     <TextBlock Margin="0,14,0,0"
                                Text="✨ 全新特性：微软正版 / 第三方 / 离线三种登录方式；Forge · Fabric · NeoForge · OptiFine 一键安装；Modrinth 资源库（Mod / 光影 / 材质包）官方图标直达；整合包下载与实例管理。"
@@ -142,7 +142,7 @@
                                Text="🚀 下载默认走 BMCLAPI 国内镜像，游戏启动全自动解析依赖。首次使用请在「账号」中创建档案，在「设置」中调整内存与 Java 路径。"
                                FontSize="14" Foreground="#DDE3F5" TextWrapping="Wrap" LineHeight="26" />
                     <TextBlock Margin="0,14,0,0"
-                               Text="⚠ 遇到 BUG 请勿向 PCL 官方投诉，请到本项目的 GitHub 仓库反馈：github.com/chenshuoalan/PCL2-PRO-MAX/issues"
+                               Text="⚠ 遇到 BUG 请勿向 PCL 官方投诉，请到本项目的 GitHub 仓库反馈：github.com/chenshuoalan/PCL-PRO-MAX/issues"
                                FontSize="14" Foreground="#FFD9A0" TextWrapping="Wrap" LineHeight="26" />
                     <TextBlock Margin="0,14,0,0"
                                Text="💬 遇到问题可在「工具」中查看启动日志，反馈时请把日志内容一并附上。祝你游戏愉快！"

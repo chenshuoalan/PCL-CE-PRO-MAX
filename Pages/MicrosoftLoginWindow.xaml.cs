@@ -19,7 +19,7 @@ namespace PceCeProMax.Pages
         {
             _login = login;
             InitializeComponent();
-            Title = "微软正版登录 - PCL2 Pro Max";
+            Title = "微软正版登录 - PCL Pro Max";
 
             var appWindow = GetAppWindow();
             if (appWindow is not null)

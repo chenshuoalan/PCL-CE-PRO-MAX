@@ -1,4 +1,4 @@
-# PCL2 Pro Max
+# PCL Pro Max
 
 一个使用 WinUI 3 开发的 Minecraft Java 版启动器（界面风格仿 PCL CE），支持：
 
@@ -10,7 +10,7 @@
 - 🌐 整合包下载与版本继承解析（inheritsFrom）
 - 👤 多账号体系：离线账号、微软正版登录（OAuth 设备码流）、第三方 Yggdrasil（authlib-injector）
   - 启动页对齐官方 PCL CE：头像 + 「登录 / 切换账号」按钮 + 「购买正版 / 前往官网」入口；点「登录」自动发起微软设备码登录并弹出**内嵌 WebView2 登录小窗口**（无需跳出浏览器，可回退到浏览器）
-- 🎨 自带 PCL2 Pro Max 图标（蓝底黑框 + 多尺寸 ico）
+- 🎨 自带 PCL Pro Max 图标（蓝底黑框 + 多尺寸 ico）
 - ⚙️ 游戏内存 / Java 路径 / 分辨率 / JVM 参数等实例设置
 - 🌐 局域网联机助手：生成房间码 / 加入房间，直接写入游戏服务器列表（servers.dat）
   - **一键开局域网服务器**：自动下载对应版本的官方 server.jar，生成 eula.txt 与 server.properties，启动服务端并实时显示日志；开服后自动生成房间码并把本机地址写入服务器列表，支持停止/重启与打开服务端目录
@@ -66,7 +66,7 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
 ## 自解压壳（成品单 exe 方案）
 
 仓库外部的 `PclLauncher` 项目（或见 Releases 的成品 exe）将发布目录打包为内嵌资源，
-双击单 exe 后自动释放到同目录的 `PCL2 Pro Max\` 文件夹（`.minecraft` 也生成于此），
+双击单 exe 后自动释放到同目录的 `PCL Pro Max\` 文件夹（`.minecraft` 也生成于此），
 并自动启动主程序，实现"一个 exe 双击即用"的交付体验。
 
 ## 账号说明

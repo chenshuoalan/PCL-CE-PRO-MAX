@@ -129,7 +129,7 @@
                     <Border Style="{StaticResource Card}" Padding="16,12">
                         <StackPanel Spacing="8">
                             <CheckBox x:Name="ChkMirror" Content="下载源使用 BMCLAPI 镜像优先（国内更快）" FontSize="13.5" Foreground="#C9D3EC" />
-                            <CheckBox x:Name="ChkHideNotice" Content="启动页隐藏 PCL2 Pro Max 提示卡" FontSize="13.5" Foreground="#C9D3EC" />
+                            <CheckBox x:Name="ChkHideNotice" Content="启动页隐藏 PCL Pro Max 提示卡" FontSize="13.5" Foreground="#C9D3EC" />
                             <Button Content="保存" Padding="14,8" CornerRadius="6" Click="BtnSaveManage_Click"
                                     Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
                         </StackPanel>
@@ -263,7 +263,7 @@
                 <StackPanel Spacing="10" MaxWidth="760" HorizontalAlignment="Stretch">
                     <Border Style="{StaticResource Card}" Padding="16,12">
                         <StackPanel Spacing="6">
-                            <TextBlock Text="PCL2 Pro Max" FontSize="17" FontWeight="SemiBold" Foreground="#E9EDF8" />
+                            <TextBlock Text="PCL Pro Max" FontSize="17" FontWeight="SemiBold" Foreground="#E9EDF8" />
                             <TextBlock Text="版本 2.0 · 基于 WinUI 3 · 下载源 Mojang / BMCLAPI / Modrinth / Adoptium" FontSize="12" Foreground="#9AA6C8" />
                             <TextBlock x:Name="TxtAboutStats" Text="软件总启动次数：0" FontSize="12" Foreground="#9AA6C8" />
                         </StackPanel>
