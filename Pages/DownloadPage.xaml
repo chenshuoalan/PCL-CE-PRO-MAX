@@ -225,6 +225,11 @@
                         <ComboBoxItem Content="来源：全部" />
                         <ComboBoxItem Content="来源：官方" />
                     </ComboBox>
+                    <ComboBox x:Name="CmbResSource" MinWidth="140" FontSize="13" SelectedIndex="0"
+                              SelectionChanged="CmbResSource_SelectionChanged" Visibility="Collapsed">
+                        <ComboBoxItem Content="资源：Modrinth" Tag="modrinth" />
+                        <ComboBoxItem Content="资源：CurseForge" Tag="curseforge" />
+                    </ComboBox>
                     <ComboBox x:Name="CmbSort" MinWidth="118" FontSize="13" SelectedIndex="0" SelectionChanged="CmbSort_SelectionChanged">
                         <ComboBoxItem Content="排序：默认" />
                         <ComboBoxItem Content="排序：从旧到新" />

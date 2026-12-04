@@ -62,7 +62,12 @@ namespace PceCeProMax.Pages
         private async void BtnSaveMsaClientId_Click(object sender, RoutedEventArgs e)
         {
             var id = TxtMsaClientId.Text.Trim();
-            if (id.Length > 0 && !Guid.TryParse(id, out _))
+            if (id.Length == 0)
+            {
+                Hint("× 请填写你自己的 Azure 应用 Client ID；启动器不再使用 Prism Launcher 等第三方公共 ID。");
+                return;
+            }
+            if (!Guid.TryParse(id, out _))
             {
                 Hint("× Client ID 格式不正确，应为 xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx。");
                 return;
@@ -78,9 +83,7 @@ namespace PceCeProMax.Pages
 
             AppData.Settings.MsaClientId = id;
             AppData.Settings.Save();
-            Hint(string.IsNullOrEmpty(id)
-                ? "√ 已恢复使用内置公共 Client ID（授权页显示 Prism Launcher）。"
-                : "√ 已保存并验证通过，下次登录时微软授权页将显示该应用注册的名称。");
+            Hint("√ 已保存并验证通过，下次登录时微软授权页将显示该应用注册的名称。");
         }
 
         private void Hint(string s) => TxtHint.Text = s;
@@ -130,6 +133,11 @@ namespace PceCeProMax.Pages
         private async Task StartMicrosoftLoginAsync()
         {
             if (_msBusy || _msTimer is not null) return; // 已在登录中
+            if (!AuthService.IsMicrosoftLoginConfigured)
+            {
+                await ShowClientIdGuideAsync();
+                return;
+            }
             _msBusy = true;
             BtnMsStart.IsEnabled = false;
             RingMs.IsActive = true;
@@ -171,6 +179,35 @@ namespace PceCeProMax.Pages
                 BtnMsStart.IsEnabled = true;
                 RingMs.IsActive = false;
                 _msBusy = false;
+            }
+        }
+
+        private async Task ShowClientIdGuideAsync()
+        {
+            try
+            {
+                var d = new ContentDialog
+                {
+                    Title = "先配置微软登录应用",
+                    Content = "启动器不再内置 Prism Launcher 的公共 Client ID。\n\n" +
+                              "请使用你自己的 Azure 应用：\n" +
+                              "1. 打开 entra.microsoft.com → 应用注册 → 新注册；\n" +
+                              "2. 账户类型选「个人 Microsoft 账户」；\n" +
+                              "3. 身份验证 → 允许「公共客户端流」；\n" +
+                              "4. 复制「应用程序(客户端) ID」，填到本页上方并保存；\n" +
+                              "5. 到 aka.ms/mce-reviewappid 提交 Minecraft AppID 审核。\n\n" +
+                              "未配置时可以先用离线登录或第三方登录。",
+                    PrimaryButtonText = "打开应用注册",
+                    CloseButtonText = "知道了",
+                    DefaultButton = ContentDialogButton.Close,
+                    XamlRoot = XamlRoot
+                };
+                if (await d.ShowAsync() == ContentDialogResult.Primary)
+                    OpenBrowser("https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade");
+            }
+            catch (Exception ex)
+            {
+                AppData.Log("打开 Client ID 指引失败：" + ex.Message);
             }
         }
 

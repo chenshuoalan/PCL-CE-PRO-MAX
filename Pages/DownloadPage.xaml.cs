@@ -27,6 +27,8 @@ namespace PceCeProMax.Pages
 
             // 拉取维护者在 GitHub 上设置的远程开关；回调里只更新 UI，绝不在拉取失败时禁用功能
             RemoteConfig.EnsureFetched(_ => DispatcherQueue.TryEnqueue(ApplyRemoteState));
+            // 每次进下载页再兜底刷新一次（20 秒节流）：维护者改完开关后用户不必重启
+            RemoteConfig.RefreshIfStale(TimeSpan.FromSeconds(20), _ => DispatcherQueue.TryEnqueue(ApplyRemoteState));
             ApplyRemoteState();
         }
 
@@ -122,6 +124,26 @@ namespace PceCeProMax.Pages
 
         private string GameVer => CmbGameVer.SelectedItem as string ?? "";
 
+        private bool IsCurseForgeSource => CmbResSource?.SelectedIndex == 1;
+
+        private void UpdateSearchPlaceholder()
+        {
+            TxtSearch.PlaceholderText = _mode switch
+            {
+                "mc" => "搜索游戏版本…",
+                "mod" => IsCurseForgeSource
+                    ? (CurseForgeService.HasKey ? "搜索 CurseForge 模组…" : "搜索热门模组，或粘贴 CurseForge 链接 / 项目 ID…")
+                    : "搜索 Modrinth 模组…",
+                "modpack" => "搜索 Modrinth 整合包…",
+                "datapack" => "搜索 Modrinth 数据包…",
+                "resourcepack" => "搜索 Modrinth 资源包…",
+                "shader" => "搜索 Modrinth 光影包…",
+                "world" => "输入关键词打开 Planet Minecraft 搜索…",
+                "favorites" => "输入关键词过滤收藏…",
+                _ => "过滤当前列表…"
+            };
+        }
+
         private void SetMode(string mode)
         {
             _mode = mode;
@@ -131,6 +153,7 @@ namespace PceCeProMax.Pages
             CmbGameVer.Visibility = IsSearchMode || IsLoaderMode ? Visibility.Visible : Visibility.Collapsed;
             CmbSort.Visibility = IsLocalMode ? Visibility.Collapsed : Visibility.Visible;
             CmbSource.Visibility = IsLocalMode ? Visibility.Collapsed : Visibility.Visible;
+            CmbResSource.Visibility = _mode == "mod" ? Visibility.Visible : Visibility.Collapsed;
             BtnRefresh.Visibility = IsLocalMode ? Visibility.Collapsed : Visibility.Visible;
             if (VersionInstallPanel is not null && !IsVanillaMode)
                 VersionInstallPanel.Visibility = Visibility.Collapsed;
@@ -162,18 +185,7 @@ namespace PceCeProMax.Pages
                 CmbGameVer.SelectedIndex = 0;
 
             // 搜索框与按钮
-            TxtSearch.PlaceholderText = _mode switch
-            {
-                "mc" => "搜索游戏版本…",
-                "mod" => "搜索 Modrinth 模组…",
-                "modpack" => "搜索 Modrinth 整合包…",
-                "datapack" => "搜索 Modrinth 数据包…",
-                "resourcepack" => "搜索 Modrinth 资源包…",
-                "shader" => "搜索 Modrinth 光影包…",
-                "world" => "输入关键词打开 Planet Minecraft 搜索…",
-                "favorites" => "输入关键词过滤收藏…",
-                _ => "过滤当前列表…"
-            };
+            UpdateSearchPlaceholder();
             BtnDownload.Content = _mode switch
             {
                 "mc" => "下载所选版本",
@@ -266,23 +278,47 @@ namespace PceCeProMax.Pages
                         var gv = GameVer;
                         rows = await AppData.Core.GetNeoForgeVersionsAsync(gv.Length > 0 ? gv : null); break;
                     default:
-                        var hits = await AppData.Core.SearchModrinthAsync(
-                            TxtSearch.Text.Trim(), _mode, GameVer, GetLoaderTag());
-                        rows = hits.Select(h => new RowItem
+                        if (IsCurseForgeSource)
                         {
-                            Title = h.Title,
-                            Sub = h.Description,
-                            Tag = h.Downloads >= 10000 ? $"{h.Downloads / 10000}万下载" : $"{h.Downloads}下载",
-                            Payload = h.ProjectId,
-                            IconUrl = h.IconUrl,
-                            ItemType = h.ProjectType,
-                            DownloadsRaw = h.Downloads
-                        }).ToList();
+                            var mods = await CurseForgeService.SearchAsync(
+                                TxtSearch.Text.Trim(), _mode, GameVer, GetLoaderTag());
+                            rows = mods.Select(m => new RowItem
+                            {
+                                Title = m.Name,
+                                Sub = m.Summary,
+                                Tag = m.Downloads >= 10000 ? $"{m.Downloads / 10000}万下载" : "CurseForge",
+                                Payload = m.Id > 0 ? m.Id.ToString() : m.Slug,
+                                IconUrl = m.LogoUrl,
+                                ItemType = m.Type,
+                                Source = "curseforge",
+                                DownloadsRaw = m.Downloads
+                            }).ToList();
+                        }
+                        else
+                        {
+                            var hits = await AppData.Core.SearchModrinthAsync(
+                                TxtSearch.Text.Trim(), _mode, GameVer, GetLoaderTag());
+                            rows = hits.Select(h => new RowItem
+                            {
+                                Title = h.Title,
+                                Sub = h.Description,
+                                Tag = h.Downloads >= 10000 ? $"{h.Downloads / 10000}万下载" : $"{h.Downloads}下载",
+                                Payload = h.ProjectId,
+                                IconUrl = h.IconUrl,
+                                ItemType = h.ProjectType,
+                                DownloadsRaw = h.Downloads
+                            }).ToList();
+                        }
                         break;
                 }
                 if (CmbSort.SelectedIndex == 1) rows.Reverse();
                 ListVersions.ItemsSource = rows;
                 TxtStatus.Text = $"共 {rows.Count} 个条目";
+            }
+            catch (CurseForgeKeyRequiredException ex)
+            {
+                TxtStatus.Text = "";
+                await ShowCurseForgeKeyDialogAsync(ex.Message);
             }
             catch (Exception ex)
             {
@@ -325,6 +361,7 @@ namespace PceCeProMax.Pages
                     Payload = f.ProjectId,
                     IconUrl = f.IconUrl,
                     ItemType = f.ProjectType,
+                    Source = f.Source,
                     DownloadsRaw = f.Downloads
                 }).ToList();
             ListVersions.ItemsSource = rows;
@@ -361,7 +398,8 @@ namespace PceCeProMax.Pages
                 Description = it.Sub,
                 Downloads = it.DownloadsRaw,
                 ProjectType = it.ItemType,
-                IconUrl = it.IconUrl
+                IconUrl = it.IconUrl,
+                Source = it.Source
             });
             AppData.Log(added ? "★ 已收藏：" + it.Title : "已取消收藏：" + it.Title);
             if (sender is Button btn)
@@ -512,6 +550,36 @@ namespace PceCeProMax.Pages
             AppData.Log("下载源：" + (AppData.Settings.UseMirror ? "BMCLAPI 镜像优先" : "官方源"));
         }
 
+        private void CmbResSource_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (CmbResSource is null) return;
+            UpdateSearchPlaceholder();
+            if (_mode == "mod")
+            {
+                AppData.Log("资源来源：" + (IsCurseForgeSource ? "CurseForge" : "Modrinth"));
+                _ = LoadCurrentListAsync();
+            }
+        }
+
+        private async Task ShowCurseForgeKeyDialogAsync(string message)
+        {
+            try
+            {
+                var d = new ContentDialog
+                {
+                    Title = "CurseForge 需要 API Key",
+                    Content = message + "\n\n免费申请：https://console.curseforge.com/\n申请后把 Key 填到「设置 → CurseForge」即可搜索全量模组。",
+                    PrimaryButtonText = "去设置",
+                    CloseButtonText = "知道了",
+                    DefaultButton = ContentDialogButton.Close,
+                    XamlRoot = XamlRoot
+                };
+                if (await d.ShowAsync() == ContentDialogResult.Primary)
+                    AppData.Win.SelectNav("settings");
+            }
+            catch { }
+        }
+
         private void BtnRefresh_Click(object sender, RoutedEventArgs e)
         {
             if (IsVanillaMode) _ = LoadVanillaAsync();
@@ -579,6 +647,13 @@ namespace PceCeProMax.Pages
             VersionInstallPanel.Visibility = IsVanillaMode && ListVersions.SelectedItem is RowItem
                 ? Visibility.Visible : Visibility.Collapsed;
             UpdateInlineLoaderUI();
+
+            // 选中项变化时必须重新计算按钮可用性：
+            // 之前只更新加载器安装条，导致「下载所选版本」在选中后依然是灰的，
+            // 用户以为下载功能坏了。
+            bool hasSelection = ListVersions.SelectedItems.Count > 0;
+            SetDlEnabled(hasSelection);
+            SetDlEnabled(hasSelection, startDownload: true);
         }
 
         private void BtnInlineLoader_Click(object sender, RoutedEventArgs e)
@@ -701,6 +776,11 @@ namespace PceCeProMax.Pages
         private void OpenPreview(RowItem item)
         {
             if (string.IsNullOrWhiteSpace(item.Payload)) return;
+            if (item.Source == "curseforge")
+            {
+                _ = CurseForgeInstaller.ShowPreviewAsync(item, string.IsNullOrWhiteSpace(item.ItemType) ? "mod" : item.ItemType, XamlRoot);
+                return;
+            }
             AppData.Win.SelectNav("resourcedetail", item);
         }
 
@@ -715,8 +795,7 @@ namespace PceCeProMax.Pages
             try
             {
                 var mode = _mode == "favorites" ? item.ItemType : _mode;
-                await ResourceInstaller.InstallAsync(item, mode, XamlRoot,
-                    GameVer is "任意" or "" ? null : GameVer);
+                await InstallResourceSmartAsync(item, mode);
                 TxtStatus.Text = item.Title + " 安装完成";
             }
             catch (Exception ex)
@@ -826,8 +905,21 @@ namespace PceCeProMax.Pages
         private async Task InstallResourceAsync(RowItem item, string? modeOverride = null)
         {
             var mode = modeOverride ?? _mode;
-            await ResourceInstaller.InstallAsync(item, mode, XamlRoot,
-                GameVer is "任意" or "" ? null : GameVer);
+            await InstallResourceSmartAsync(item, mode);
+        }
+
+        /// <summary>按来源分发：CurseForge 走 cfwidget/官方 API，其余走 Modrinth。</summary>
+        private async Task InstallResourceSmartAsync(RowItem item, string mode)
+        {
+            var preferred = GameVer is "任意" or "" ? null : GameVer;
+            if (item.Source == "curseforge")
+            {
+                await CurseForgeInstaller.InstallAsync(item, mode, XamlRoot, preferred, GetLoaderTag());
+            }
+            else
+            {
+                await ResourceInstaller.InstallAsync(item, mode, XamlRoot, preferred);
+            }
         }
     }
 }

@@ -110,5 +110,180 @@
 
         <!-- 页面内容 -->
         <Frame x:Name="RootFrame" Grid.Row="1" />
+
+        <!-- 启动画面：PCL 风格「启动状态页」，覆盖整个窗口 -->
+        <Grid x:Name="LaunchOverlay" Grid.RowSpan="2" Visibility="Collapsed" Background="#FFFFFF">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="44" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- 顶部蓝色标题条 -->
+            <Grid Grid.Row="0" Background="#2B7FE0" Padding="20,0,150,0">
+                <StackPanel Orientation="Horizontal" Spacing="26" VerticalAlignment="Center">
+                    <TextBlock Text="PCL" FontSize="19" FontWeight="Bold" Foreground="#FFFFFF"
+                               FontFamily="Segoe UI" Margin="0,0,14,0" />
+
+                    <!-- 导航（启动页只作视觉保留，不可点击） -->
+                    <Border Background="#FFFFFF" CornerRadius="15" Padding="14,2" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <FontIcon Glyph="&#xE768;" FontSize="12" Foreground="#2B7FE0" />
+                            <TextBlock Text="启动" FontSize="13" Foreground="#2B7FE0" Margin="0,-1,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Opacity="0.9">
+                        <FontIcon Glyph="&#xE896;" FontSize="13" Foreground="#FFFFFF" />
+                        <TextBlock Text="下载" FontSize="13" Foreground="#FFFFFF" Margin="0,-1,0,0" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Opacity="0.9">
+                        <FontIcon Glyph="&#xE713;" FontSize="13" Foreground="#FFFFFF" />
+                        <TextBlock Text="设置" FontSize="13" Foreground="#FFFFFF" Margin="0,-1,0,0" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Opacity="0.9">
+                        <FontIcon Glyph="&#xE71D;" FontSize="13" Foreground="#FFFFFF" />
+                        <TextBlock Text="更多" FontSize="13" Foreground="#FFFFFF" Margin="0,-1,0,0" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+
+            <!-- 主体：左侧状态卡片 + 右侧浅蓝背景 -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="348" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- 左侧状态卡片 -->
+                <Grid Grid.Column="0" Background="#FFFFFF" Padding="30,0">
+                    <StackPanel VerticalAlignment="Center" Spacing="0">
+                        <!-- 铁镐图标 -->
+                        <Canvas Width="84" Height="84" HorizontalAlignment="Center">
+                            <Canvas.RenderTransform>
+                                <RotateTransform Angle="38" CenterX="42" CenterY="42" />
+                            </Canvas.RenderTransform>
+                            <!-- 镐头（粗弧线，两端圆头） -->
+                            <Path Data="M 9,34 C 22,9 62,9 75,34" Stroke="#2B7FE0" StrokeThickness="8"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                            <!-- 木柄 -->
+                            <Line X1="42" Y1="24" X2="42" Y2="80" Stroke="#2B7FE0" StrokeThickness="6"
+                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        </Canvas>
+
+                        <!-- 主标题 -->
+                        <TextBlock x:Name="TxtLaunchTitle" Text="正在启动游戏" FontSize="26"
+                                   Foreground="#1F2A37" HorizontalAlignment="Center" />
+                        <TextBlock x:Name="TxtLaunchVersion" Text="—" FontSize="14" Foreground="#5B6B7F"
+                                   HorizontalAlignment="Center" Margin="0,4,0,18"
+                                   TextTrimming="CharacterEllipsis" MaxLines="1" />
+
+                        <!-- 进度条 -->
+                        <ProgressBar x:Name="LaunchProgress" IsIndeterminate="True" Height="5"
+                                     Foreground="#2B7FE0" Background="#E4EDF8" CornerRadius="2.5" />
+
+                        <!-- 当前步骤 / 登录方式 -->
+                        <Grid Margin="0,16,0,0" ColumnSpacing="12" RowSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <TextBlock Text="当前步骤" FontSize="12.5" Foreground="#8A97A8" />
+                            <TextBlock x:Name="TxtLaunchStatus" Grid.Column="1" Text="正在检查游戏文件…"
+                                       FontSize="12.5" Foreground="#3C4A5C" TextWrapping="Wrap"
+                                       TextTrimming="CharacterEllipsis" MaxLines="2" />
+                            <TextBlock Grid.Row="1" Text="登录方式" FontSize="12.5" Foreground="#8A97A8" />
+                            <TextBlock x:Name="TxtLaunchLogin" Grid.Row="1" Grid.Column="1" Text="离线登录"
+                                       FontSize="12.5" Foreground="#3C4A5C" />
+                        </Grid>
+
+                        <!-- 你知道吗 -->
+                        <Border Margin="0,22,0,0" Padding="13,11" CornerRadius="4"
+                                BorderBrush="#CBD8E8" BorderThickness="1" Background="#FBFDFF">
+                            <StackPanel>
+                                <TextBlock Text="你知道吗" FontSize="11" Foreground="#8A97A8" Margin="0,0,0,5" />
+                                <TextBlock x:Name="TxtLaunchTip"
+                                           Text="点右侧的「显示启动日志」可以看到启动器正在敲的每一个字。"
+                                           FontSize="12.5" Foreground="#4A5568" TextWrapping="Wrap"
+                                           LineHeight="19" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- 取消 -->
+                        <Button x:Name="BtnLaunchOverlayClose" Content="取消" Margin="0,22,0,0"
+                                HorizontalAlignment="Stretch" Height="38" CornerRadius="4"
+                                Background="#FFFFFF" BorderBrush="#C2D0E2" BorderThickness="1"
+                                Foreground="#3C4A5C" FontSize="13.5"
+                                Click="BtnLaunchOverlayClose_Click" />
+
+                        <!-- 隐藏的副标题，保持原有状态文案链路 -->
+                        <TextBlock x:Name="TxtLaunchSub" Text="准备启动…" FontSize="1" Opacity="0"
+                                   Height="0" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- 右侧：浅蓝渐变区（日志可展开） -->
+                <Grid Grid.Column="1">
+                    <Grid.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                            <GradientStop Color="#F7FBFF" Offset="0" />
+                            <GradientStop Color="#DCEAF9" Offset="0.55" />
+                            <GradientStop Color="#CFE3F7" Offset="1" />
+                        </LinearGradientBrush>
+                    </Grid.Background>
+
+                    <!-- 启动日志（默认收起，模拟 PCL 的调试模式） -->
+                    <Border x:Name="LaunchLogPanel" Visibility="Collapsed" Margin="26,20,26,76"
+                            Background="#F7F2E4" CornerRadius="6" Padding="18,14"
+                            BorderBrush="#D9D0B8" BorderThickness="1">
+                        <ScrollViewer x:Name="LaunchTextScroll" VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <TextBlock x:Name="TxtLaunchTyping" FontFamily="Consolas" FontSize="13"
+                                       Foreground="#242019" TextWrapping="Wrap" LineHeight="22" />
+                        </ScrollViewer>
+                    </Border>
+
+                    <!-- 右上角：显示/隐藏日志 -->
+                    <Button x:Name="BtnToggleLog" Content="显示启动日志" HorizontalAlignment="Right"
+                            VerticalAlignment="Top" Margin="0,18,22,0" Padding="12,6" FontSize="12"
+                            CornerRadius="4" Background="#B3FFFFFF" BorderBrush="#BFD2E6"
+                            BorderThickness="1" Foreground="#3C4A5C" Click="BtnToggleLog_Click" />
+
+                    <!-- 右下角：启动数据 + 电源按钮 -->
+                    <Grid VerticalAlignment="Bottom" Margin="26,0,26,18">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <StackPanel Orientation="Horizontal" Spacing="16" VerticalAlignment="Center">
+                            <TextBlock FontSize="11.5" Foreground="#7A8CA0">
+                                <Run Text="账号 " /><Run x:Name="TxtLaunchAccount" Text="—" />
+                            </TextBlock>
+                            <TextBlock FontSize="11.5" Foreground="#7A8CA0">
+                                <Run Text="内存 " /><Run x:Name="TxtLaunchMemory" Text="—" />
+                            </TextBlock>
+                            <TextBlock FontSize="11.5" Foreground="#7A8CA0" MaxWidth="230"
+                                       TextTrimming="CharacterEllipsis">
+                                <Run Text="Java " /><Run x:Name="TxtLaunchJava" Text="—" />
+                            </TextBlock>
+                            <TextBlock FontSize="11.5" Foreground="#7A8CA0">
+                                <Run Text="已用 " /><Run x:Name="TxtLaunchElapsed" Text="00:00" />
+                            </TextBlock>
+                            <TextBlock x:Name="TxtLaunchCount" FontSize="11.5" Foreground="#7A8CA0" Text="—" />
+                        </StackPanel>
+
+                        <Button Grid.Column="1" Width="44" Height="44" CornerRadius="22"
+                                Background="#2B7FE0" BorderThickness="0" Padding="0"
+                                Click="BtnLaunchOverlayClose_Click">
+                            <FontIcon Glyph="&#xE7E8;" FontSize="17" Foreground="#FFFFFF" />
+                        </Button>
+                    </Grid>
+                </Grid>
+            </Grid>
+        </Grid>
     </Grid>
 </Window>

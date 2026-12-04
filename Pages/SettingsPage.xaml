@@ -134,6 +134,20 @@
                                     Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource Card}" Padding="16,12">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="CurseForge API Key（可选）" FontSize="14" Foreground="#C9D3EC" />
+                            <TextBox x:Name="TxtCfKey" PlaceholderText="粘贴 CurseForge API Key…"
+                                     FontSize="13" Background="#88202A48" BorderBrush="#38425F" CornerRadius="6" />
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Button Content="保存 Key" Padding="14,8" CornerRadius="6" Click="BtnSaveCfKey_Click"
+                                        Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
+                                <HyperlinkButton Content="免费申请 API Key" FontSize="12" Padding="0"
+                                                 NavigateUri="https://console.curseforge.com/" />
+                            </StackPanel>
+                            <TextBlock Text="填写后可搜索全量 CurseForge 模组，并读取官方前置依赖；留空仍可浏览热门模组或粘贴 CurseForge 项目链接/ID 安装。Key 只保存在本机 config.json。" FontSize="11.5" Foreground="#7C88A8" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
 

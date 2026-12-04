@@ -72,8 +72,7 @@ dotnet publish -c Release -r win-x64 --self-contained -p:PublishSingleFile=true
 ## 账号说明
 
 - **微软正版**：OAuth 设备码流程，点「登录」后弹出内嵌 WebView2 登录小窗口（显示 microsoft.com/link 页面与验证码），输入代码即可登录，凭据自动刷新；窗口内也可选择「在浏览器中打开」。
-  - 默认使用已获 Mojang 白名单的公共 client_id，因此微软授权页会显示 **Prism Launcher**。授权页的应用名称由微软服务器端的应用注册决定，**本地代码无法改写**。
-  - 若要让授权页显示 **PCL CE Pro Max**：到 https://entra.microsoft.com 注册名为 `PCL CE Pro Max` 的应用（账户类型选「个人 Microsoft 账户」，身份验证勾选「允许公共客户端流」），再到 https://aka.ms/mce-reviewappid 提交 AppID 审核，通过后把 Client ID 填入账号页的「微软 Client ID」并保存；也可设置环境变量 `PCL_MS_CLIENT_ID`（优先级更高）。新 client_id 未通过 Mojang 审核时，登录最后一步会返回 403。
+  - **不再内置 Prism Launcher 等第三方公共 client_id**。微软登录必须使用你自己的 Azure 应用：到 https://entra.microsoft.com 注册应用（账户类型选「个人 Microsoft 账户」，身份验证勾选「允许公共客户端流」），把「应用程序(客户端) ID」填入账号页并保存；再到 https://aka.ms/mce-reviewappid 提交 AppID 审核。也可设置环境变量 `PCL_MS_CLIENT_ID`（优先级更高）。未配置时可使用离线或第三方登录。
 - **第三方**：输入 Yggdrasil 服务器地址 + 账号密码，自动注入 authlib-injector。
 - **离线**：离线 UUID 按 MD5 生成（与主流启动器一致）。
 

@@ -604,6 +604,16 @@ namespace PceCeProMax.Core
 
         public string? FindJava(int minMajor, Action<string> log)
         {
+            void Trace(string s)
+            {
+                try
+                {
+                    File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "launch-trace.log"),
+                        $"{DateTime.Now:HH:mm:ss.fff} [java] {s}{Environment.NewLine}");
+                }
+                catch { }
+            }
+
             var candidates = new List<string>();
             void AddIfExists(string? p)
             {
@@ -642,7 +652,9 @@ namespace PceCeProMax.Core
             string? lowJava = null; int lowMajor = int.MinValue; // 都不满足时，退回最高的
             foreach (var c in candidates.Distinct())
             {
+                Trace("trying " + c);
                 var major = GetJavaMajor(c);
+                Trace("  major=" + major);
                 log($"发现 Java：{c}（major {major}）");
                 if (major < 0) continue;
                 if (major >= minMajor)
@@ -705,8 +717,20 @@ namespace PceCeProMax.Core
                 if (p is null) return -1;
                 var errTask = p.StandardError.ReadToEndAsync();
                 var outTask = p.StandardOutput.ReadToEndAsync();
-                p.WaitForExit(10000);
-                var text = errTask.GetAwaiter().GetResult() + outTask.GetAwaiter().GetResult();
+                // 某些 Oracle javapath stub / 损坏的 java.exe 会一直不退出，
+                // 这里必须限时并强杀，否则会把启动流程卡死。
+                if (!p.WaitForExit(4000))
+                {
+                    try { p.Kill(true); } catch { }
+                    return -1;
+                }
+                string text;
+                try
+                {
+                    text = errTask.Wait(1000) ? errTask.Result : "";
+                    if (outTask.Wait(1000)) text += outTask.Result;
+                }
+                catch { return -1; }
                 var m = Regex.Match(text, @"version ""(\d+)(?:\.(\d+))?""");
                 if (!m.Success) return -1;
                 int v1 = int.Parse(m.Groups[1].Value);
@@ -719,12 +743,25 @@ namespace PceCeProMax.Core
         /// <summary>补全文件后启动游戏。进程对象已开始输出重定向。</summary>
         public async Task<Process> LaunchAsync(string versionId, Action<string> output)
         {
+            void Trace(string s)
+            {
+                try
+                {
+                    File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "launch-trace.log"),
+                        $"{DateTime.Now:HH:mm:ss.fff} [core] {s}{Environment.NewLine}");
+                }
+                catch { }
+            }
+
+            Trace("LaunchAsync enter " + versionId);
             var versionDir = Path.Combine(VersionsDir, versionId);
             if (!File.Exists(Path.Combine(versionDir, versionId + ".json")))
                 throw new Exception($"版本 {versionId} 不存在，请先在「游戏下载」页下载。");
 
             var vj = await ResolveVersionAsync(versionId);
+            Trace("resolved " + (vj.MainClass ?? "?"));
             await EnsureFilesAsync(vj, versionDir);
+            Trace("files ensured");
 
             // 账号（离线 / 微软正版 / 第三方），微软 token 过期自动刷新
             var acc = _settings.GetCurrentAccount();
@@ -745,10 +782,16 @@ namespace PceCeProMax.Core
             int width = inst.GameWidth > 0 ? inst.GameWidth : _settings.GameWidth;
             int height = inst.GameHeight > 0 ? inst.GameHeight : _settings.GameHeight;
 
-            var java = FindJava(vj.JavaVersion?.MajorVersion ?? 8, output)
+            Trace("finding java (min " + (vj.JavaVersion?.MajorVersion ?? 8) + ")");
+            // Java 探测要挨个启动 java.exe 试版本（有的 stub 会卡好几秒），放在 UI 线程会
+            // 把启动动画冻住，极端情况下还会让 WinUI 抛 0xC000027B 直接闪退，必须丢后台。
+            var minJava = vj.JavaVersion?.MajorVersion ?? 8;
+            var java = await Task.Run(() => FindJava(minJava, output))
                        ?? throw new Exception("未找到可用的 Java，请在「设置」页手动填写 Java 路径（需要 Java 8/17/21，视游戏版本而定）。");
+            Trace("java picked " + java);
 
             var (gameArgs, jvmArgs) = BuildArgs(vj, versionId, versionDir, memMb, acc);
+            Trace($"args built game={gameArgs.Count} jvm={jvmArgs.Count}");
 
             // 第三方账号：注入 authlib-injector（自动下载）
             if (acc.Type == "thirdparty" && !string.IsNullOrEmpty(acc.AuthServer))
@@ -792,6 +835,7 @@ namespace PceCeProMax.Core
             var argLine = string.Join(' ', allArgs.Select(QuoteIfNeeded));
 
             output($"> \"{java}\" {argLine}");
+            Trace("cmdline logged, len=" + argLine.Length);
 
             var psi = new ProcessStartInfo(java, argLine)
             {
@@ -802,13 +846,16 @@ namespace PceCeProMax.Core
                 CreateNoWindow = true
             };
             var p = Process.Start(psi) ?? throw new Exception("游戏进程启动失败。");
+            Trace("process started pid=" + p.Id);
             p.OutputDataReceived += (_, e) => { if (e.Data is not null) output(e.Data); };
             p.ErrorDataReceived += (_, e) => { if (e.Data is not null) output("[stderr] " + e.Data); };
             p.BeginOutputReadLine();
             p.BeginErrorReadLine();
+            Trace("redirect hooked");
             _settings.LaunchCount++;
             _settings.Save();
             _log($"游戏已启动（PID {p.Id}），账号：{acc.Name}（{acc.TypeLabel}）");
+            Trace("returning process");
 
             // 游戏窗口通常晚于进程创建几秒出现，且可能被启动器压在后面。
             // 后台轮询主窗口句柄，出现后自动还原并置前，避免用户以为“没弹出窗口”。
@@ -1152,7 +1199,7 @@ namespace PceCeProMax.Core
         /// 获取某 Modrinth 项目的版本文件列表（gameVersion 为 null 时返回全部版本）。
         /// 每个版本只取主文件，并携带支持的 MC 版本与加载器，供安装弹窗筛选。
         /// </summary>
-        public async Task<List<ModrinthFile>> GetModrinthProjectVersionsAsync(string projectIdOrSlug, string? gameVersion)
+        public async Task<List<ModrinthFile>> GetModrinthProjectVersionsAsync(string projectIdOrSlug, string? gameVersion, string? loader = null)
         {
             var url = $"https://api.modrinth.com/v2/project/{Uri.EscapeDataString(projectIdOrSlug)}/version";
             if (!string.IsNullOrEmpty(gameVersion) && gameVersion != "任意")
@@ -1162,41 +1209,83 @@ namespace PceCeProMax.Core
             var result = new List<ModrinthFile>();
             foreach (var el in doc.RootElement.EnumerateArray())
             {
-                var f = new ModrinthFile
-                {
-                    VersionId = el.TryGetProperty("id", out var id) ? id.GetString() ?? "" : "",
-                    VersionName = el.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "",
-                    VersionNumber = el.TryGetProperty("version_number", out var vn) ? vn.GetString() ?? "" : ""
-                };
-                if (el.TryGetProperty("game_versions", out var gvs))
-                    foreach (var g in gvs.EnumerateArray())
-                        if (g.ValueKind == JsonValueKind.String) f.GameVersions.Add(g.GetString() ?? "");
-                if (el.TryGetProperty("loaders", out var lds))
-                    foreach (var l in lds.EnumerateArray())
-                        if (l.ValueKind == JsonValueKind.String) f.Loaders.Add(l.GetString() ?? "");
-
-                if (el.TryGetProperty("files", out var files))
-                {
-                    JsonElement? chosen = null;
-                    foreach (var file in files.EnumerateArray())
-                    {
-                        var primary = file.TryGetProperty("primary", out var pr) && pr.ValueKind == JsonValueKind.True;
-                        if (chosen is null || primary) chosen = file;
-                        if (primary) break;
-                    }
-                    if (chosen is JsonElement file2 &&
-                        file2.TryGetProperty("filename", out var fn) && file2.TryGetProperty("url", out var u))
-                    {
-                        f.FileName = fn.GetString() ?? "";
-                        f.Url = u.GetString() ?? "";
-                        if (file2.TryGetProperty("hashes", out var hs) && hs.TryGetProperty("sha1", out var s1))
-                            f.Sha1 = s1.GetString();
-                        if (!string.IsNullOrWhiteSpace(f.FileName) && !string.IsNullOrWhiteSpace(f.Url))
-                            result.Add(f);
-                    }
-                }
+                var f = ParseModrinthVersion(el);
+                if (f is null) continue;
+                if (!string.IsNullOrEmpty(loader) && loader != "任意" && f.Loaders.Count > 0 &&
+                    !f.Loaders.Any(l => l.Equals(loader, StringComparison.OrdinalIgnoreCase))) continue;
+                result.Add(f);
             }
             return result;
+        }
+
+        /// <summary>按 version id 取单个 Modrinth 版本（自动补全前置时用）。</summary>
+        public async Task<ModrinthFile?> GetModrinthVersionByIdAsync(string versionId)
+        {
+            if (string.IsNullOrWhiteSpace(versionId)) return null;
+            var json = await Http.GetStringAsync(
+                $"https://api.modrinth.com/v2/version/{Uri.EscapeDataString(versionId)}");
+            using var doc = JsonDocument.Parse(json);
+            return ParseModrinthVersion(doc.RootElement);
+        }
+
+        /// <summary>把 Modrinth version JSON 解析成启动器内部结构（含依赖与加载器）。</summary>
+        private static ModrinthFile? ParseModrinthVersion(JsonElement el)
+        {
+            var f = new ModrinthFile
+            {
+                VersionId = el.TryGetProperty("id", out var id) ? id.GetString() ?? "" : "",
+                VersionName = el.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "",
+                VersionNumber = el.TryGetProperty("version_number", out var vn) ? vn.GetString() ?? "" : ""
+            };
+            if (el.TryGetProperty("game_versions", out var gvs))
+                foreach (var g in gvs.EnumerateArray())
+                    if (g.ValueKind == JsonValueKind.String) f.GameVersions.Add(g.GetString() ?? "");
+            if (el.TryGetProperty("loaders", out var lds))
+                foreach (var l in lds.EnumerateArray())
+                    if (l.ValueKind == JsonValueKind.String) f.Loaders.Add(l.GetString() ?? "");
+
+            // 依赖：Modrinth 用 dependency_type 标记 required / optional / incompatible / embedded。
+            if (el.TryGetProperty("dependencies", out var deps) && deps.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var d in deps.EnumerateArray())
+                {
+                    var dep = new ModrinthDependency
+                    {
+                        VersionId = d.TryGetProperty("version_id", out var vid) && vid.ValueKind == JsonValueKind.String
+                            ? vid.GetString() ?? "" : "",
+                        ProjectId = d.TryGetProperty("project_id", out var pid) && pid.ValueKind == JsonValueKind.String
+                            ? pid.GetString() ?? "" : "",
+                        FileName = d.TryGetProperty("file_name", out var fn) && fn.ValueKind == JsonValueKind.String
+                            ? fn.GetString() ?? "" : "",
+                        DependencyType = d.TryGetProperty("dependency_type", out var dt) && dt.ValueKind == JsonValueKind.String
+                            ? dt.GetString() ?? "" : ""
+                    };
+                    if (dep.VersionId.Length > 0 || dep.ProjectId.Length > 0)
+                        f.Dependencies.Add(dep);
+                }
+            }
+
+            if (el.TryGetProperty("files", out var files))
+            {
+                JsonElement? chosen = null;
+                foreach (var file in files.EnumerateArray())
+                {
+                    var primary = file.TryGetProperty("primary", out var pr) && pr.ValueKind == JsonValueKind.True;
+                    if (chosen is null || primary) chosen = file;
+                    if (primary) break;
+                }
+                if (chosen is JsonElement file2 &&
+                    file2.TryGetProperty("filename", out var fn2) && file2.TryGetProperty("url", out var u))
+                {
+                    f.FileName = fn2.GetString() ?? "";
+                    f.Url = u.GetString() ?? "";
+                    if (file2.TryGetProperty("hashes", out var hs) && hs.TryGetProperty("sha1", out var s1))
+                        f.Sha1 = s1.GetString();
+                    if (!string.IsNullOrWhiteSpace(f.FileName) && !string.IsNullOrWhiteSpace(f.Url))
+                        return f;
+                }
+            }
+            return null;
         }
 
         /// <summary>下载 Modrinth 文件到游戏目录的某个子目录（mods / resourcepacks / shaderpacks / datapacks）。</summary>

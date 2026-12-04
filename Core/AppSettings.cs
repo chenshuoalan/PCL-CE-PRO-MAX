@@ -8,6 +8,8 @@ namespace PceCeProMax.Core
         public string UserName { get; set; } = "Steve";
         public int MaxMemoryMB { get; set; } = 4096;
         public bool UseMirror { get; set; } = true;
+        /// <summary>CurseForge 官方 API Key（可选）。填写后可搜索全量 CurseForge 模组并读取前置依赖。</summary>
+        public string CurseForgeApiKey { get; set; } = "";
         public string GameRoot { get; set; } = "";
         public int GameWidth { get; set; } = 0;      // 0 = 默认
         public int GameHeight { get; set; } = 0;

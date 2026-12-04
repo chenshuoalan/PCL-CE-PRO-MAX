@@ -1,8 +1,10 @@
 using System.Diagnostics;
 using System.Net.Http;
 using System.Text.Json;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using PceCeProMax.Core;
 
@@ -11,6 +13,9 @@ namespace PceCeProMax.Pages
     public sealed partial class LaunchPage : Page
     {
         private Process? _game;
+        private CrashLogBuffer? _launchBuffer;
+        private Action<string>? _launchLogHandler;
+        private DateTime _launchStartedAt;
 
         public LaunchPage()
         {
@@ -22,7 +27,11 @@ namespace PceCeProMax.Pages
 
             // 调试辅助：PCEP_AUTOLAUNCH=1 启动后自动点一次「启动游戏」，便于排查启动问题
             if (Environment.GetEnvironmentVariable("PCEP_AUTOLAUNCH") == "1")
-                Loaded += async (_, _) => await LaunchGameAsync();
+                Loaded += async (_, _) =>
+                {
+                    try { await LaunchGameAsync(); }
+                    catch (Exception ex) { Trace("ESCAPED: " + ex); }
+                };
         }
 
         private void UpdateProfileBar()
@@ -210,8 +219,19 @@ namespace PceCeProMax.Pages
 
         private async void BtnLaunch_Click(object sender, RoutedEventArgs e) => await LaunchGameAsync();
 
+        private static void Trace(string s)
+        {
+            try
+            {
+                File.AppendAllText(Path.Combine(AppContext.BaseDirectory, "launch-trace.log"),
+                    $"{DateTime.Now:HH:mm:ss.fff} {s}{Environment.NewLine}");
+            }
+            catch { }
+        }
+
         private async Task LaunchGameAsync()
         {
+            Trace("enter");
             ScanVersions();
             if (_installed.Count == 0)
             {
@@ -227,15 +247,68 @@ namespace PceCeProMax.Pages
             if (string.IsNullOrEmpty(AppData.Settings.UserName))
                 AppData.Settings.UserName = "Steve";
 
+            // 上一次启动的日志订阅还没释放时先清掉，避免重复挂接
+            if (_launchLogHandler is not null)
+            {
+                AppData.LogAppended -= _launchLogHandler;
+                _launchLogHandler = null;
+            }
+
+            var version = string.IsNullOrEmpty(AppData.SelectedVersion) ? "（未选择版本）" : AppData.SelectedVersion;
+            var acc = AppData.Settings.GetCurrentAccount();
+            var memMb = AppData.Settings.MaxMemoryMB;
+            try
+            {
+                var inst = AppData.Core.LoadInstanceSettings(AppData.SelectedVersion);
+                if (inst.MaxMemoryMB > 0) memMb = inst.MaxMemoryMB;
+            }
+            catch { }
+            var javaLabel = string.IsNullOrWhiteSpace(AppData.Settings.JavaPath)
+                ? "自动选择"
+                : Path.GetFileName(AppData.Settings.JavaPath);
+
+            AppData.Win.ShowLaunchOverlay(version, $"{acc.Name}（{acc.TypeLabel}）", memMb + " MB", javaLabel);
+            AppData.Win.SetLaunchStatus("正在检查游戏文件…");
+            Trace("overlay shown");
+
+            _launchStartedAt = DateTime.Now;
+            _launchBuffer = new CrashLogBuffer(5000);
+            _launchLogHandler = s =>
+            {
+                _launchBuffer?.Add(s);
+                AppData.Win.AppendLaunchLog(s);
+            };
+            AppData.LogAppended += _launchLogHandler;
+
             BtnLaunch.IsEnabled = false;
             Ring.IsActive = true;
             try
             {
-                AppData.Log("开始启动：" + (string.IsNullOrEmpty(AppData.SelectedVersion) ? "(未选择版本)" : AppData.SelectedVersion));
+                AppData.Log("开始启动：" + version);
                 _game = await AppData.Core.LaunchAsync(AppData.SelectedVersion, AppData.Log);
+                Trace("LaunchAsync returned pid=" + (_game?.Id.ToString() ?? "null"));
+
+                AppData.Win.SetLaunchStatus("等待游戏窗口出现…", 100);
+                AppData.Win.SetLaunchTitle("已启动游戏");
+                Trace("status set 100");
+                _ = AppData.Win.HideLaunchOverlayAfterAsync(TimeSpan.FromSeconds(4));
+                // 不关闭启动器：游戏窗口出现后把启动器最小化到任务栏，进程继续运行
+                AppData.Win.MinimizeLauncherAfterGameStart(_game);
+                if (_game is not null) _ = MonitorGameExitAsync(_game);
+                Trace("monitor started");
             }
             catch (Exception ex)
             {
+                Trace("catch: " + ex.GetType().Name + " " + ex.Message);
+                if (_launchLogHandler is not null)
+                {
+                    AppData.LogAppended -= _launchLogHandler;
+                    _launchLogHandler = null;
+                }
+                _launchBuffer = null;
+                AppData.Win.SetLaunchStatus("启动失败：" + ex.Message);
+                await Task.Delay(1200);
+                AppData.Win.HideLaunchOverlay();
                 AppData.Log("× 启动失败：" + ex.Message);
                 await ShowError(ex.Message);
             }
@@ -245,6 +318,148 @@ namespace PceCeProMax.Pages
                 Ring.IsActive = false;
             }
         }
+
+        /// <summary>等待游戏退出；异常退出时调用崩溃分析并弹窗。</summary>
+        private async Task MonitorGameExitAsync(Process game)
+        {
+            try { await game.WaitForExitAsync(); }
+            catch { }
+            Trace("game exited");
+
+            try
+            {
+                int exitCode = 0;
+                try { exitCode = game.ExitCode; } catch { }
+                var analysis = CrashAnalyzer.Analyze(_launchBuffer?.Text, AppData.Core.Root, exitCode, _launchStartedAt);
+                CrashAnalyzer.WriteReport(analysis);
+                AppData.Log($"[崩溃分析] 退出码 {exitCode} → {analysis.Title}");
+                Trace("analyzed: " + analysis.Title + " isCrash=" + analysis.IsCrash);
+
+                if (!analysis.IsCrash)
+                {
+                    AppData.Log("游戏正常退出。");
+                    return;
+                }
+
+                DispatcherQueue.TryEnqueue(async () =>
+                {
+                    Trace("dialog enqueue");
+                    try { await ShowCrashDialogAsync(analysis); }
+                    catch (Exception ex) { Trace("DIALOG ESCAPED: " + ex); }
+                });
+            }
+            finally
+            {
+                if (_launchLogHandler is not null)
+                {
+                    AppData.LogAppended -= _launchLogHandler;
+                    _launchLogHandler = null;
+                }
+                _launchBuffer = null;
+            }
+        }
+
+        /// <summary>展示崩溃分析结果：原因 + 建议 + 日志片段。</summary>
+        private async Task ShowCrashDialogAsync(CrashAnalysis a)
+        {
+            AppData.Win.HideLaunchOverlay();
+            Trace("dlg: enter");
+            try
+            {
+                var panel = new StackPanel { Spacing = 9 };
+                panel.Children.Add(new TextBlock
+                {
+                    Text = a.Summary,
+                    TextWrapping = TextWrapping.Wrap,
+                    FontSize = 14,
+                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 230, 233, 245))
+                });
+                Trace("dlg: summary");
+
+                panel.Children.Add(new TextBlock
+                {
+                    Text = "可能原因",
+                    FontWeight = FontWeights.SemiBold,
+                    FontSize = 13.5,
+                    Margin = new Thickness(0, 8, 0, 0),
+                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 209, 160))
+                });
+                foreach (var c in a.Causes) panel.Children.Add(Bullet(c));
+
+                panel.Children.Add(new TextBlock
+                {
+                    Text = "建议这样处理",
+                    FontWeight = FontWeights.SemiBold,
+                    FontSize = 13.5,
+                    Margin = new Thickness(0, 8, 0, 0),
+                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 143, 170, 255))
+                });
+                foreach (var s in a.Suggestions) panel.Children.Add(Bullet(s));
+
+                panel.Children.Add(new TextBlock
+                {
+                    Text = "日志片段（完整日志可在「工具」页查看）",
+                    FontSize = 12,
+                    Margin = new Thickness(0, 10, 0, 0),
+                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 138, 144, 168))
+                });
+                panel.Children.Add(new TextBox
+                {
+                    Text = a.Excerpt,
+                    IsReadOnly = true,
+                    AcceptsReturn = true,
+                    TextWrapping = TextWrapping.Wrap,
+                    FontFamily = new FontFamily("Consolas"),
+                    FontSize = 11.5,
+                    Height = 165,
+                    Margin = new Thickness(0, 2, 0, 0),
+                    // 深色面板里如果不显式指定，TextBox 会用浅色主题的黑色前景，
+                    // 看起来就像"日志片段是空的"。
+                    Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 224, 229, 244)),
+                    Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 18, 22, 34)),
+                    BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 58, 65, 92))
+                });
+
+                var dialog = new ContentDialog
+                {
+                    Title = "游戏崩溃分析 · " + a.Title,
+                    Content = new ScrollViewer
+                    {
+                        Content = panel,
+                        MaxHeight = 520,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto
+                    },
+                    PrimaryButtonText = "打开完整日志",
+                    CloseButtonText = "知道了",
+                    DefaultButton = ContentDialogButton.Close,
+                    XamlRoot = XamlRoot
+                };
+                Trace("dlg: built, xamlroot=" + (XamlRoot is null ? "null" : "ok"));
+                var res = await dialog.ShowAsync();
+                Trace("dlg: shown result=" + res);
+                if (res == ContentDialogResult.Primary)
+                {
+                    var logPath = Path.Combine(AppContext.BaseDirectory, "launcher.log");
+                    Process.Start(new ProcessStartInfo("notepad.exe", "\"" + logPath + "\"")
+                    {
+                        UseShellExecute = true
+                    });
+                }
+            }
+            catch (Exception ex)
+            {
+                AppData.Log("[崩溃分析] 弹窗失败：" + ex.Message);
+            }
+        }
+
+        private static TextBlock Bullet(string text) => new()
+        {
+            Text = "• " + text,
+            TextWrapping = TextWrapping.Wrap,
+            FontSize = 13,
+            Margin = new Thickness(10, 0, 0, 0),
+            Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 221, 227, 245))
+        };
 
         /// <summary>启动失败时弹窗告知，而不是只写日志（用户看不到日志会以为点了没反应）。</summary>
         private async Task ShowError(string message)

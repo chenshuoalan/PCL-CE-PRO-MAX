@@ -2,10 +2,12 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Microsoft.UI.Dispatching;
 using PceCeProMax.Core;
 using PceCeProMax.Pages;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace PceCeProMax
 {
@@ -21,10 +23,28 @@ namespace PceCeProMax
         [DllImport("user32.dll")]
         private static extern uint GetDpiForWindow(IntPtr hWnd);
 
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        // UI 线程的 DispatcherQueue 在构造期缓存：java 输出回调来自线程池，
+        // 从后台线程读 RootFrame.DispatcherQueue 这种 DependencyObject 属性会触发
+        // RPC_E_WRONG_THREAD，在 WinUI 里表现为 0xC000027B（stowed exception）直接闪退。
+        private DispatcherQueue? _uiQueue;
+        private DispatcherQueue UiQueue => _uiQueue ??= DispatcherQueue.GetForCurrentThread();
+
+        private DispatcherQueueTimer? _launchTypeTimer;
+        private DispatcherQueueTimer? _launchElapsedTimer;
+        private readonly Queue<char> _launchTypeQueue = new();
+        private readonly StringBuilder _launchTyped = new();
+        private bool _launchCursorOn = true;
+        private DateTime _launchShownAt;
+        private int _launchTickCount;
+
         public MainWindow()
         {
             InitializeComponent();
             Current = this;
+            _uiQueue = DispatcherQueue.GetForCurrentThread();
             ExtendsContentIntoTitleBar = true;
             SetTitleBar(TitleBarBg);
             // 合理的初始窗口大小与最小尺寸（构造期尝试一次，首次激活用 Win32 再兜底一次）
@@ -316,6 +336,199 @@ namespace PceCeProMax
                 BgLayer.Visibility = Visibility.Collapsed;
                 AppData.Log("[背景] 应用失败：" + ex.Message);
             }
+        }
+
+        // ================= 启动动画（PCL 风格稿纸打字机） =================
+
+        public void ShowLaunchOverlay(string version, string account, string memory, string java)
+        {
+            try
+            {
+                _launchTypeQueue.Clear();
+                _launchTyped.Clear();
+                _launchTickCount = 0;
+                _launchCursorOn = true;
+                _launchShownAt = DateTime.Now;
+
+                TxtLaunchTyping.Text = "";
+                TxtLaunchTitle.Text = "正在启动游戏";
+                TxtLaunchVersion.Text = version;
+                TxtLaunchAccount.Text = account;
+                TxtLaunchMemory.Text = memory;
+                TxtLaunchJava.Text = java;
+                TxtLaunchLogin.Text = GuessLoginLabel(account);
+                TxtLaunchElapsed.Text = "00:00";
+                TxtLaunchCount.Text = $"第 {AppData.Settings.LaunchCount + 1} 次";
+                TxtLaunchSub.Text = "准备启动…";
+                TxtLaunchStatus.Text = "正在检查游戏文件…";
+                LaunchProgress.IsIndeterminate = true;
+                LaunchLogPanel.Visibility = Visibility.Collapsed;
+                BtnToggleLog.Content = "显示启动日志";
+                LaunchOverlay.Visibility = Visibility.Visible;
+
+                var dq = UiQueue;
+                _launchTypeTimer ??= dq.CreateTimer();
+                _launchTypeTimer.Interval = TimeSpan.FromMilliseconds(28);
+                _launchTypeTimer.Tick -= LaunchTypeTimer_Tick;
+                _launchTypeTimer.Tick += LaunchTypeTimer_Tick;
+                _launchTypeTimer.Start();
+
+                _launchElapsedTimer ??= dq.CreateTimer();
+                _launchElapsedTimer.Interval = TimeSpan.FromSeconds(1);
+                _launchElapsedTimer.Tick -= LaunchElapsedTimer_Tick;
+                _launchElapsedTimer.Tick += LaunchElapsedTimer_Tick;
+                _launchElapsedTimer.Start();
+            }
+            catch (Exception ex)
+            {
+                AppData.Log("[启动动画] 显示失败：" + ex.Message);
+            }
+        }
+
+        /// <summary>把「A（离线）」这种账号串翻译成 PCL 风格的登录方式文案。</summary>
+        private static string GuessLoginLabel(string account)
+        {
+            var a = account ?? "";
+            if (a.Contains("微软")) return "微软账号登录";
+            if (a.Contains("第三方")) return "第三方登录";
+            if (a.Contains("离线")) return "离线登录";
+            return "离线登录";
+        }
+
+        /// <summary>切换启动页主标题：启动中 → 已启动游戏。</summary>
+        public void SetLaunchTitle(string text)
+        {
+            var dq = _uiQueue;
+            if (dq is null) return;
+            void Apply() { try { TxtLaunchTitle.Text = text; } catch { } }
+            if (dq.HasThreadAccess) Apply();
+            else dq.TryEnqueue(Apply);
+        }
+
+        /// <summary>展开 / 收起右侧的启动日志（对应 PCL 的「调试模式」）。</summary>
+        private void BtnToggleLog_Click(object sender, RoutedEventArgs e)
+        {
+            bool show = LaunchLogPanel.Visibility != Visibility.Visible;
+            LaunchLogPanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+            BtnToggleLog.Content = show ? "隐藏启动日志" : "显示启动日志";
+            if (show)
+            {
+                try { LaunchTextScroll.ChangeView(null, LaunchTextScroll.ScrollableHeight, null, true); }
+                catch { }
+            }
+        }
+
+        /// <summary>向启动动画追加一行日志（可从后台线程调用）。</summary>
+        public void AppendLaunchLog(string line)
+        {
+            var dq = _uiQueue;
+            if (dq is null) return;
+            if (dq.HasThreadAccess) AppendLaunchLogCore(line);
+            else dq.TryEnqueue(() => AppendLaunchLogCore(line));
+        }
+
+        private void AppendLaunchLogCore(string line)
+        {
+            if (LaunchOverlay.Visibility != Visibility.Visible) return;
+            foreach (var ch in (line ?? "") + "\n") _launchTypeQueue.Enqueue(ch);
+            while (_launchTypeQueue.Count > 12000) _launchTypeQueue.Dequeue();
+        }
+
+        private void LaunchTypeTimer_Tick(DispatcherQueueTimer sender, object args)
+        {
+            var budget = 3;
+            while (budget-- > 0 && _launchTypeQueue.Count > 0)
+                _launchTyped.Append(_launchTypeQueue.Dequeue());
+            if (_launchTyped.Length > 6000)
+                _launchTyped.Remove(0, _launchTyped.Length - 4500);
+
+            _launchTickCount++;
+            if (_launchTickCount % 18 == 0) _launchCursorOn = !_launchCursorOn;
+            TxtLaunchTyping.Text = _launchTyped.ToString() + (_launchCursorOn ? "▌" : " ");
+            try { LaunchTextScroll.ChangeView(null, LaunchTextScroll.ScrollableHeight, null, true); }
+            catch { }
+        }
+
+        private void LaunchElapsedTimer_Tick(DispatcherQueueTimer sender, object args)
+        {
+            var span = DateTime.Now - _launchShownAt;
+            TxtLaunchElapsed.Text = span.TotalHours >= 1
+                ? $"{(int)span.TotalHours:00}:{span.Minutes:00}:{span.Seconds:00}"
+                : $"{span.Minutes:00}:{span.Seconds:00}";
+        }
+
+        public void SetLaunchStatus(string text, double? progress = null)
+        {
+            var dq = _uiQueue;
+            if (dq is null) return;
+
+            void Apply()
+            {
+                TxtLaunchStatus.Text = text;
+                TxtLaunchSub.Text = text;
+                if (progress.HasValue)
+                {
+                    LaunchProgress.IsIndeterminate = false;
+                    LaunchProgress.Value = Math.Clamp(progress.Value, 0, 100);
+                }
+            }
+
+            if (dq.HasThreadAccess) Apply();
+            else dq.TryEnqueue(Apply);
+        }
+
+        public void HideLaunchOverlay()
+        {
+            try
+            {
+                _launchTypeTimer?.Stop();
+                _launchElapsedTimer?.Stop();
+                _launchTypeQueue.Clear();
+                LaunchLogPanel.Visibility = Visibility.Collapsed;
+                BtnToggleLog.Content = "显示启动日志";
+                LaunchOverlay.Visibility = Visibility.Collapsed;
+            }
+            catch { }
+        }
+
+        public async Task HideLaunchOverlayAfterAsync(TimeSpan delay)
+        {
+            await Task.Delay(delay);
+            HideLaunchOverlay();
+        }
+
+        /// <summary>游戏启动后最小化启动器，但保持进程运行，绝不关闭主窗口。</summary>
+        public async void MinimizeLauncherAfterGameStart(Process? game = null)
+        {
+            await Task.Delay(2500);
+
+            // 只有确认游戏仍在运行才最小化。游戏已经退出（例如秒崩）时保持窗口可见，
+            // 否则接下来的崩溃分析弹窗会被一起藏到任务栏，用户只会觉得"点了没反应"。
+            bool running;
+            try { running = game is not null && !game.HasExited; }
+            catch { running = false; }
+            if (!running)
+            {
+                AppData.Log("[启动] 游戏已退出，跳过最小化，保持窗口可见以便查看分析结果。");
+                return;
+            }
+
+            try
+            {
+                var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+                ShowWindow(hwnd, 6); // SW_MINIMIZE
+                AppData.Log("[启动] 游戏已启动，启动器已最小化到任务栏并保持运行。");
+            }
+            catch (Exception ex)
+            {
+                AppData.Log("[启动] 最小化启动器失败（不影响游戏）：" + ex.Message);
+            }
+        }
+
+        private void BtnLaunchOverlayClose_Click(object sender, RoutedEventArgs e)
+        {
+            HideLaunchOverlay();
+            AppData.Log("[启动] 启动动画已收起，启动流程继续在后台进行。");
         }
 
         private static Windows.UI.Color ConvertStringToColor(string hex)

@@ -31,13 +31,20 @@ namespace PceCeProMax.Core
     {
         private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(30) };
 
-        // 内置公共客户端 ID（已获 Mojang 白名单，可完成 Minecraft 正版验证）。
-        // 该 ID 对应的 Azure 应用注册名为 "Prism Launcher"，所以微软授权页会显示它。
-        // 授权页显示名由微软服务器端的应用注册决定，本地代码无法改写。
-        private const string DefaultMsaClientId = "c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb";
+        // 旧版本曾内置 Prism Launcher 的 Azure Client ID。
+        // 该 ID 已废弃：只用于识别并清理旧账号，绝不用于新的登录或刷新。
+        private const string RetiredPrismClientId = "c36a9fb6-4f2a-41ff-90bd-ae7cc92031eb";
+
+        private static bool IsRetiredClientId(string? id)
+            => !string.IsNullOrWhiteSpace(id) &&
+               id.Trim().Equals(RetiredPrismClientId, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>微软登录是否已配置（必须填写自己的 Azure 应用 Client ID）。</summary>
+        public static bool IsMicrosoftLoginConfigured => !string.IsNullOrWhiteSpace(MsaClientId);
 
         /// <summary>
-        /// 当前使用的微软 Client ID：环境变量 PCL_MS_CLIENT_ID &gt; 设置页填写值 &gt; 内置公共 ID。
+        /// 当前使用的微软 Client ID：环境变量 PCL_MS_CLIENT_ID &gt; 设置页填写值。
+        /// 不再提供任何内置公共 ID；留空表示未配置。
         /// </summary>
         private static string MsaClientId
         {
@@ -46,7 +53,7 @@ namespace PceCeProMax.Core
                 var env = Environment.GetEnvironmentVariable("PCL_MS_CLIENT_ID");
                 if (!string.IsNullOrWhiteSpace(env)) return env.Trim();
                 var cfg = PceCeProMax.AppData.Settings.MsaClientId;
-                return string.IsNullOrWhiteSpace(cfg) ? DefaultMsaClientId : cfg.Trim();
+                return IsRetiredClientId(cfg) ? "" : cfg.Trim();
             }
         }
 
@@ -105,11 +112,13 @@ namespace PceCeProMax.Core
         public static async Task<(bool Ok, string Message)> CheckClientIdAsync(string clientId)
         {
             clientId = clientId.Trim();
-            if (clientId.Length > 0 && !Guid.TryParse(clientId, out _))
+            if (clientId.Length == 0)
+                return (false, "请填写你自己的微软 Azure 应用 Client ID。启动器不再内置 Prism Launcher 等第三方公共 ID。");
+            if (!Guid.TryParse(clientId, out _))
                 return (false, "Client ID 格式不正确，应为 xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx。");
             try
             {
-                var json = await RequestDeviceCodeJsonAsync(clientId.Length == 0 ? DefaultMsaClientId : clientId);
+                var json = await RequestDeviceCodeJsonAsync(clientId);
                 if (IsInvalidClient(json))
                     return (false, "微软服务器上没有这个应用：该 Client ID 不存在或不允许个人账号登录。请确认是在「应用注册」里复制的「应用程序(客户端) ID」。");
                 if (!json.Contains("device_code"))
@@ -135,7 +144,7 @@ namespace PceCeProMax.Core
                     var cut = s.IndexOf("Trace ID", StringComparison.OrdinalIgnoreCase);
                     if (cut > 0) s = s[..cut];
                     if (json.Contains("AADSTS700016"))
-                        return "Client ID 无效：微软服务器上不存在该应用（AADSTS700016）。请在下方清空 Client ID，改用内置公共 ID。";
+                        return "Client ID 无效：微软服务器上不存在该应用（AADSTS700016）。请填写你自己 Azure 应用注册里的「应用程序(客户端) ID」，并确认账户类型允许个人 Microsoft 账户。";
                     return s.Trim();
                 }
                 if (doc.RootElement.TryGetProperty("error", out var er)) return er.GetString() ?? json;
@@ -147,20 +156,12 @@ namespace PceCeProMax.Core
         public static async Task<DeviceLogin> BeginMicrosoftLoginAsync()
         {
             var clientId = MsaClientId;
-            var json = await RequestDeviceCodeJsonAsync(clientId);
-            var notice = "";
+            if (string.IsNullOrWhiteSpace(clientId))
+                throw new Exception("微软正版登录需要你自己的 Azure 应用 Client ID。请先在账号页填写（页面内有注册步骤），启动器不再借用 Prism Launcher 等第三方公共 ID。");
 
-            // 自定义 Client ID 无效时自动回退到内置公共 ID，避免用户被卡死在登录入口
-            if (IsInvalidClient(json) && clientId != DefaultMsaClientId)
-            {
-                var retry = await RequestDeviceCodeJsonAsync(DefaultMsaClientId);
-                if (!IsInvalidClient(retry))
-                {
-                    json = retry;
-                    clientId = DefaultMsaClientId;
-                    notice = "⚠ 你填写的微软 Client ID 在微软服务器上不存在，已自动改用内置公共 ID 登录。建议把设置里的 Client ID 清空。";
-                }
-            }
+            var json = await RequestDeviceCodeJsonAsync(clientId);
+            if (IsInvalidClient(json))
+                throw new Exception("微软登录失败：" + ShortError(json));
 
             using var doc = JsonDocument.Parse(json);
             if (!doc.RootElement.TryGetProperty("device_code", out var dc))
@@ -172,7 +173,7 @@ namespace PceCeProMax.Core
                 DeviceCode = dc.GetString() ?? "",
                 Interval = doc.RootElement.TryGetProperty("interval", out var iv) ? iv.GetInt32() : 5,
                 ClientId = clientId,
-                Notice = notice
+                Notice = ""
             };
         }
 
@@ -254,11 +255,15 @@ namespace PceCeProMax.Core
             if (string.IsNullOrEmpty(acc.RefreshToken)) throw new Exception("该账号缺少刷新令牌，请重新登录。");
 
             // 刷新令牌绑定签发它的 Client ID：优先用登录时记录的那个，
-            // 老账号没记录时用当前设置；两者都失败再回退内置公共 ID。
+            // 老账号若记录了已废弃的 Prism ID，则忽略并要求重新登录。
             var candidates = new List<string>();
-            if (!string.IsNullOrWhiteSpace(acc.MsaClientId)) candidates.Add(acc.MsaClientId);
-            if (!candidates.Contains(MsaClientId)) candidates.Add(MsaClientId);
-            if (!candidates.Contains(DefaultMsaClientId)) candidates.Add(DefaultMsaClientId);
+            if (!string.IsNullOrWhiteSpace(acc.MsaClientId) && !IsRetiredClientId(acc.MsaClientId))
+                candidates.Add(acc.MsaClientId);
+            var current = MsaClientId;
+            if (!string.IsNullOrWhiteSpace(current) && !candidates.Contains(current))
+                candidates.Add(current);
+            if (candidates.Count == 0)
+                throw new Exception("该微软账号使用的是旧版 Prism Launcher 公共 ID，已不再支持自动刷新。请在账号页填写你自己的 Client ID 后重新登录微软账号。");
 
             var resp = default(HttpResponseMessage);
             var json = "";

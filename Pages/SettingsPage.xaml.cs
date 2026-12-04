@@ -28,6 +28,7 @@ namespace PceCeProMax.Pages
             TxtRoot.Text = AppData.Core.Root;
             ChkMirror.IsChecked = s.UseMirror;
             ChkHideNotice.IsChecked = s.HideNotice;
+            TxtCfKey.Text = s.CurseForgeApiKey;
             SldBgDim.Value = Math.Clamp(s.BackgroundDim, 0, 90);
             TxtBgDim.Text = ((int)SldBgDim.Value) + "%";
             RefreshBgPreview();
@@ -149,6 +150,15 @@ namespace PceCeProMax.Pages
             AppData.Settings.HideNotice = ChkHideNotice.IsChecked == true;
             AppData.Settings.Save();
             AppData.Log("√ 管理设置已保存。");
+        }
+
+        private void BtnSaveCfKey_Click(object sender, RoutedEventArgs e)
+        {
+            AppData.Settings.CurseForgeApiKey = TxtCfKey.Text.Trim();
+            AppData.Settings.Save();
+            AppData.Log(string.IsNullOrWhiteSpace(AppData.Settings.CurseForgeApiKey)
+                ? "CurseForge API Key 已清空（仅支持热门项目/项目链接）。"
+                : "√ CurseForge API Key 已保存。");
         }
 
         // ================= 个性化 =================

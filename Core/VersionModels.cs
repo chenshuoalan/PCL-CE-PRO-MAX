@@ -116,6 +116,8 @@ namespace PceCeProMax.Core
         public string IconUrl { get; set; } = ""; // 官方图标 URL（Modrinth 项目等），为空时显示草方块占位
         public string ItemType { get; set; } = ""; // Modrinth project_type（mod/modpack/…，收藏安装用）
         public long DownloadsRaw { get; set; }     // 原始下载量（收藏用）
+        /// <summary>资源来源：空/Modrinth 或 curseforge。</summary>
+        public string Source { get; set; } = "";
     }
 
     /// <summary>Modrinth 搜索结果。</summary>
@@ -143,6 +145,18 @@ namespace PceCeProMax.Core
         public List<string> GameVersions { get; set; } = new();
         /// <summary>该版本适用的加载器（fabric / forge / neoforge …）。</summary>
         public List<string> Loaders { get; set; } = new();
+        /// <summary>该版本声明的依赖（前置模组等），安装 mod 时用于自动补全。</summary>
+        public List<ModrinthDependency> Dependencies { get; set; } = new();
+    }
+
+    /// <summary>Modrinth 版本依赖。只有 required 会在安装时自动补全。</summary>
+    public sealed class ModrinthDependency
+    {
+        public string VersionId { get; set; } = "";
+        public string ProjectId { get; set; } = "";
+        public string FileName { get; set; } = "";
+        public string DependencyType { get; set; } = ""; // required / optional / incompatible / embedded
+        public bool IsRequired => DependencyType.Equals("required", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>Modrinth 项目详情（预览页用）。</summary>

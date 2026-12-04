@@ -67,16 +67,22 @@
                             <TextBlock Text="登录微软正版账号" FontSize="14" FontWeight="SemiBold" Foreground="#E9EDF8" VerticalAlignment="Center" />
                         </StackPanel>
                         <TextBlock Text="点击开始后会打开内嵌的登录小窗口（无需跳出浏览器），输入一次性代码并登录。登录完成后窗口自动关闭，本启动器自动获取账号。" FontSize="12" Foreground="#9AA6C8" TextWrapping="Wrap" />
-                        <!-- 微软应用 Client ID：授权页显示的应用名由它决定 -->
+                        <!-- 微软应用 Client ID：必须使用自己的 Azure 应用，不再内置第三方公共 ID -->
                         <StackPanel Orientation="Horizontal" Spacing="8">
-                            <TextBox x:Name="TxtMsaClientId" PlaceholderText="微软 Client ID（可选，留空使用内置公共 ID）"
+                            <TextBox x:Name="TxtMsaClientId" PlaceholderText="微软 Client ID（必填，使用你自己的 Azure 应用）"
                                      FontSize="12.5" Width="420" HorizontalAlignment="Left"
                                      Background="#88202A48" BorderBrush="#38425F" CornerRadius="6" />
                             <Button Content="保存" Padding="14,7" CornerRadius="6" Click="BtnSaveMsaClientId_Click"
                                     Background="#66222A48" BorderBrush="#3A4468" Foreground="#C9D3EC" />
                         </StackPanel>
-                        <TextBlock Text="授权页面显示的应用名由微软服务器端的应用注册决定，本地无法改写。默认使用已获 Mojang 白名单的公共 ID，页面会显示 Prism Launcher。若要显示 PCL CE Pro Max：请到 https://entra.microsoft.com 注册一个名为“PCL CE Pro Max”的应用（账户类型选“个人 Microsoft 账户”，身份验证中勾选“允许公共客户端流”），再到 https://aka.ms/mce-reviewappid 提交 AppID 审核，通过后把 Client ID 填在上面保存。"
+                        <TextBlock Text="微软授权页显示的应用名由你自己的 Azure 应用注册决定。请到 https://entra.microsoft.com 注册应用（账户类型选「个人 Microsoft 账户」，身份验证中允许「公共客户端流」），把「应用程序(客户端) ID」填到上方保存；再到 https://aka.ms/mce-reviewappid 提交 AppID 审核。启动器不再内置 Prism Launcher 等第三方公共 ID；未配置时可先使用离线或第三方登录。"
                                    FontSize="11" Foreground="#7C88A8" TextWrapping="Wrap" MaxWidth="760" HorizontalAlignment="Left" />
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                            <HyperlinkButton Content="打开 Azure 应用注册" FontSize="11.5" Padding="0"
+                                             NavigateUri="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" />
+                            <HyperlinkButton Content="提交 Minecraft AppID 审核" FontSize="11.5" Padding="0"
+                                             NavigateUri="https://aka.ms/mce-reviewappid" />
+                        </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="10">
                             <Button x:Name="BtnMsStart" Content="开始登录" Padding="16,8" CornerRadius="6" Click="BtnMsStart_Click"
                                     Background="#5B8CFF" BorderThickness="0" Foreground="#FFFFFF" FontWeight="SemiBold" />

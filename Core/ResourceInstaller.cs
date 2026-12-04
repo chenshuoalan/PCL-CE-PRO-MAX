@@ -49,7 +49,16 @@ namespace PceCeProMax.Core
                     break;
                 }
                 case "mod":
-                    await AppData.Core.DownloadModrinthFileAsync(file, "mods"); break;
+                {
+                    await AppData.Core.DownloadModrinthFileAsync(file, "mods");
+                    // 自动补全前置：只处理 Modrinth 标记为 required 的依赖，递归安装并跳过已存在文件。
+                    var targetGame = !string.IsNullOrWhiteSpace(preferredVersion) && file.GameVersions.Contains(preferredVersion)
+                        ? preferredVersion
+                        : file.GameVersions.FirstOrDefault();
+                    var targetLoader = file.Loaders.FirstOrDefault();
+                    await InstallModDependenciesAsync(file, targetGame, targetLoader, new HashSet<string>());
+                    break;
+                }
                 case "resourcepack":
                     await AppData.Core.DownloadModrinthFileAsync(file, "resourcepacks"); break;
                 case "shader":
@@ -60,6 +69,67 @@ namespace PceCeProMax.Core
                     throw new Exception("未知的资源类型：" + mode);
             }
             AppData.Log($"√ 已安装 {item.Title}（{file.FileName}，MC {string.Join("/", file.GameVersions)}）");
+        }
+
+        /// <summary>
+        /// 递归安装 Mod 的 required 前置。Modrinth 的依赖可能只给 project_id，
+        /// 这时按当前 MC 版本 + 加载器挑最新匹配文件；已存在的文件直接跳过。
+        /// </summary>
+        private static async Task InstallModDependenciesAsync(
+            ModrinthFile parent, string? gameVersion, string? loader, HashSet<string> visited)
+        {
+            foreach (var dep in parent.Dependencies.Where(d => d.IsRequired))
+            {
+                var key = string.IsNullOrWhiteSpace(dep.VersionId)
+                    ? "p:" + dep.ProjectId
+                    : "v:" + dep.VersionId;
+                if (!visited.Add(key)) continue;
+
+                ModrinthFile? depFile = null;
+                if (!string.IsNullOrWhiteSpace(dep.VersionId))
+                {
+                    try { depFile = await AppData.Core.GetModrinthVersionByIdAsync(dep.VersionId); }
+                    catch (Exception ex) { AppData.Log($"× 读取前置 {dep.VersionId} 失败：{ex.Message}"); }
+                }
+
+                if (depFile is null && !string.IsNullOrWhiteSpace(dep.ProjectId))
+                {
+                    try
+                    {
+                        var list = await AppData.Core.GetModrinthProjectVersionsAsync(dep.ProjectId, gameVersion, loader);
+                        depFile = list.FirstOrDefault();
+                    }
+                    catch (Exception ex) { AppData.Log($"× 搜索前置 {dep.ProjectId} 失败：{ex.Message}"); }
+                }
+
+                if (depFile is null)
+                {
+                    var label = string.IsNullOrWhiteSpace(dep.FileName) ? dep.ProjectId : dep.FileName;
+                    AppData.Log($"× 前置 {label} 没有匹配当前游戏/加载器的文件，已跳过。");
+                    continue;
+                }
+
+                var dest = Path.Combine(AppData.Core.Root, "mods", depFile.FileName);
+                if (File.Exists(dest))
+                {
+                    AppData.Log($"前置已存在，跳过：{depFile.FileName}");
+                }
+                else
+                {
+                    AppData.Log($"自动安装前置：{depFile.FileName}");
+                    try
+                    {
+                        await AppData.Core.DownloadModrinthFileAsync(depFile, "mods");
+                    }
+                    catch (Exception ex)
+                    {
+                        AppData.Log($"× 前置 {depFile.FileName} 下载失败：{ex.Message}");
+                        continue;
+                    }
+                }
+
+                await InstallModDependenciesAsync(depFile, gameVersion, loader, visited);
+            }
         }
 
         private static async Task<ModrinthFile?> ChooseFileAsync(

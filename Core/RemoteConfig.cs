@@ -29,6 +29,7 @@ namespace PceCeProMax.Core
         private static readonly object _lock = new();
         private static State _state = State.Default();
         private static bool _fetchStarted;
+        private static DateTime _lastFetchUtc = DateTime.MinValue;
 
         public sealed class State
         {
@@ -86,58 +87,124 @@ namespace PceCeProMax.Core
             {
                 if (_fetchStarted) { onDone?.Invoke(_state); return; }
                 _fetchStarted = true;
+                _lastFetchUtc = DateTime.UtcNow;
             }
             _ = Task.Run(async () =>
             {
                 var s = await FetchAsync();
-                lock (_lock) _state = s;
+                Apply(s);
                 AppData.Log($"[远程开关] {(s.Loaded ? $"已加载 rev {s.Rev}，下载={(s.DownloadEnabled ? "开" : "关")}，来源 {s.Source}" : "拉取失败，保持默认放行")}");
                 try { onDone?.Invoke(s); } catch (Exception ex) { AppData.Log("[远程开关] 回调异常：" + ex.Message); }
             });
+        }
+
+        /// <summary>
+        /// 进下载页时调用：距上次拉取超过 minInterval 才重新拉一次。
+        /// 维护者改完开关后用户不用重启启动器，也不会每次切页面都发请求。
+        /// </summary>
+        public static void RefreshIfStale(TimeSpan minInterval, Action<State>? onDone = null)
+        {
+            lock (_lock)
+            {
+                if (_lastFetchUtc != DateTime.MinValue && DateTime.UtcNow - _lastFetchUtc < minInterval)
+                {
+                    var cached = _state;
+                    onDone?.Invoke(cached);
+                    return;
+                }
+                _lastFetchUtc = DateTime.UtcNow;
+            }
+            _ = Task.Run(async () =>
+            {
+                var s = await FetchAsync();
+                Apply(s);
+                AppData.Log($"[远程开关] 自动刷新 rev {s.Rev}，下载={(s.DownloadEnabled ? "开" : "关")}，来源 {s.Source}");
+                try { onDone?.Invoke(s); } catch { }
+            });
+        }
+
+        /// <summary>
+        /// 应用新状态。rev 只增不减：CDN 缓存可能返回很旧的副本，
+        /// 如果直接覆盖就会把「已开启」退回「已关闭」，这里挡掉。
+        /// </summary>
+        private static void Apply(State s)
+        {
+            lock (_lock)
+            {
+                if (_state.Loaded && s.Loaded && s.Rev > 0 && s.Rev < _state.Rev)
+                {
+                    AppData.Log($"[远程开关] 忽略过期配置 rev {s.Rev}（当前 rev {_state.Rev}，来源 {s.Source}）");
+                    return;
+                }
+                _state = s;
+            }
         }
 
         /// <summary>强制重新拉取一次（供用户点「检查状态」时用）。</summary>
         public static async Task<State> RefreshAsync()
         {
             var s = await FetchAsync();
-            lock (_lock) _state = s;
+            Apply(s);
             AppData.Log($"[远程开关] 刷新完成 rev {s.Rev}，下载={(s.DownloadEnabled ? "开" : "关")}，来源 {s.Source}");
             return s;
         }
 
+        /// <summary>
+        /// 拉取配置：**并行**请求所有源，取 rev 最大的那份。
+        /// 不能按顺序取第一个成功的——jsDelivr 对 jsDelivr/GitHub 内容有长缓存，
+        /// 常常返回几天前的旧副本（rev 很小、downloadEnabled 还是 false），
+        /// 一旦 GitHub API 恰好不通就会把「已开启」误判成「已关闭」，
+        /// 用户会觉得"明明开了允许下载却还是下不了"。
+        /// </summary>
         private static async Task<State> FetchAsync()
         {
-            foreach (var url in Sources)
-            {
-                try
-                {
-                    var sep = url.Contains('?') ? "&" : "?";
-                    using var req = new HttpRequestMessage(HttpMethod.Get, url + sep + "t=" + DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-                    req.Headers.UserAgent.ParseAdd("PcepLauncher/1.0");
-                    if (url.StartsWith("https://api.github.com/"))
-                        req.Headers.Accept.ParseAdd("application/vnd.github.raw");
-                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-                    using var resp = await Http.SendAsync(req, cts.Token);
-                    if (!resp.IsSuccessStatusCode) continue;
-                    var text = await resp.Content.ReadAsStringAsync(cts.Token);
-                    using var doc = JsonDocument.Parse(text);
-                    var root = doc.RootElement;
+            var tasks = Sources.Select(TryFetchAsync).ToArray();
+            var results = await Task.WhenAll(tasks).ConfigureAwait(false);
 
-                    // 兜底：若 API 返回了 base64 包装格式
-                    if (root.TryGetProperty("content", out var contentEl) && !root.TryGetProperty("downloadEnabled", out _))
-                    {
-                        var raw = Convert.FromBase64String(contentEl.GetString() ?? "");
-                        using var doc2 = JsonDocument.Parse(raw);
-                        return Parse(doc2.RootElement, new Uri(url).Host);
-                    }
-                    return Parse(root, new Uri(url).Host);
-                }
-                catch (Exception ex)
-                {
-                    AppData.Log($"[远程开关] {new Uri(url).Host} 读取失败：{ex.Message}");
-                }
+            State? best = null;
+            foreach (var s in results)
+            {
+                if (s is null) continue;
+                if (best is null || s.Rev > best.Rev) best = s;
             }
-            return State.Default();   // 全部失败：宽容放行，不禁用任何功能
+            return best ?? State.Default();   // 全部失败：宽容放行，不禁用任何功能
+        }
+
+        private static async Task<State?> TryFetchAsync(string url)
+        {
+            try
+            {
+                var sep = url.Contains('?') ? "&" : "?";
+                using var req = new HttpRequestMessage(HttpMethod.Get, url + sep + "t=" + DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+                req.Headers.UserAgent.ParseAdd("PcepLauncher/1.0");
+                req.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue
+                {
+                    NoCache = true,
+                    NoStore = true
+                };
+                if (url.StartsWith("https://api.github.com/"))
+                    req.Headers.Accept.ParseAdd("application/vnd.github.raw");
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+                using var resp = await Http.SendAsync(req, cts.Token).ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode) return null;
+                var text = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+                using var doc = JsonDocument.Parse(text);
+                var root = doc.RootElement;
+
+                // 兜底：若 API 返回了 base64 包装格式
+                if (root.TryGetProperty("content", out var contentEl) && !root.TryGetProperty("downloadEnabled", out _))
+                {
+                    var raw = Convert.FromBase64String(contentEl.GetString() ?? "");
+                    using var doc2 = JsonDocument.Parse(raw);
+                    return Parse(doc2.RootElement, new Uri(url).Host);
+                }
+                return Parse(root, new Uri(url).Host);
+            }
+            catch (Exception ex)
+            {
+                try { AppData.Log($"[远程开关] {new Uri(url).Host} 读取失败：{ex.Message}"); } catch { }
+                return null;
+            }
         }
 
         private static State Parse(JsonElement r, string host)

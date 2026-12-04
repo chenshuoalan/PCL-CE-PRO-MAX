@@ -11,6 +11,8 @@ namespace PceCeProMax.Core
         public long Downloads { get; set; }
         public string ProjectType { get; set; } = "";
         public string IconUrl { get; set; } = "";
+        /// <summary>资源来源：空/Modrinth 或 curseforge。</summary>
+        public string Source { get; set; } = "";
         public string DateFavorited { get; set; } = "";
     }
 
