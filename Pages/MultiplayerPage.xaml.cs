@@ -241,7 +241,7 @@ namespace PceCeProMax.Pages
 
         private void SetMyCode(int port)
         {
-            var name = string.IsNullOrWhiteSpace(TxtRoomUser.Text) ? "PCL CE 联机房间" : TxtRoomUser.Text.Trim();
+            var name = string.IsNullOrWhiteSpace(TxtRoomUser.Text) ? "PCL2 Pro Max 联机房间" : TxtRoomUser.Text.Trim();
             _myCode = MultiplayerService.BuildRoomCode(MultiplayerService.LocalIPv4(), port, name);
             TxtMyCode.Text = _myCode;
         }
@@ -315,7 +315,7 @@ namespace PceCeProMax.Pages
         {
             var nameBox = new TextBox
             {
-                Text = string.IsNullOrWhiteSpace(TxtRoomUser.Text) ? "PCL CE 联机房间" : TxtRoomUser.Text.Trim(),
+                Text = string.IsNullOrWhiteSpace(TxtRoomUser.Text) ? "PCL2 Pro Max 联机房间" : TxtRoomUser.Text.Trim(),
                 PlaceholderText = "房间名称",
             };
             var portBox = new TextBox { Text = TxtServerPort.Text.Trim(), PlaceholderText = "25565" };
@@ -344,7 +344,7 @@ namespace PceCeProMax.Pages
             }
             TxtServerPort.Text = port.ToString();
 
-            var name = string.IsNullOrWhiteSpace(nameBox.Text) ? "PCL CE 联机房间" : nameBox.Text.Trim();
+            var name = string.IsNullOrWhiteSpace(nameBox.Text) ? "PCL2 Pro Max 联机房间" : nameBox.Text.Trim();
 
             if (!LanServerService.IsRunning)
             {
@@ -491,7 +491,7 @@ namespace PceCeProMax.Pages
                     return;
                 }
 
-                var name = string.IsNullOrWhiteSpace(TxtRoomUser.Text) ? "PCL CE 联机房间" : TxtRoomUser.Text.Trim();
+                var name = string.IsNullOrWhiteSpace(TxtRoomUser.Text) ? "PCL2 Pro Max 联机房间" : TxtRoomUser.Text.Trim();
                 var host = await TunnelService.StartHostAsync(port, AppendLog);
                 _myCode = MultiplayerService.BuildTunnelCode(host, port, name);
                 TxtMyCode.Text = _myCode;

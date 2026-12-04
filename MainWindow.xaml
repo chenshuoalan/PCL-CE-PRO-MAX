@@ -2,7 +2,7 @@
     x:Class="PceCeProMax.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="PCL CE Pro Max">
+    Title="PCL2 Pro Max">
 
     <Grid RequestedTheme="Dark">
         <Grid.RowDefinitions>
@@ -53,13 +53,10 @@
                 <Border CornerRadius="5" BorderThickness="0" Width="26" Height="26" Padding="0">
                     <Image Source="ms-appx:///Assets/icon.png" Stretch="UniformToFill" />
                 </Border>
-                <TextBlock Text="PCL" FontSize="17" FontWeight="Bold" Foreground="#FFFFFF" />
-                <Border Background="#FFFFFF" CornerRadius="4" Padding="5,1">
-                    <TextBlock Text="CE" FontSize="12" FontWeight="Bold" Foreground="#5B67DB" />
+                <TextBlock Text="PCL2" FontSize="17" FontWeight="Bold" Foreground="#FFFFFF" />
+                <Border Background="#FFFFFF" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                    <TextBlock Text="Pro Max" FontSize="10.5" FontWeight="Bold" Foreground="#5B67DB" />
                 </Border>
-                <!-- CE 旁边加 Pro Max，与启动页横幅保持一致 -->
-                <TextBlock Text="Pro Max" FontSize="14" FontWeight="SemiBold" Foreground="#FFFFFF"
-                           VerticalAlignment="Center" Margin="-1,1,0,0" />
             </StackPanel>
 
             <!-- 子页面头部（← + 标题） -->
@@ -121,7 +118,7 @@
             <!-- 顶部蓝色标题条 -->
             <Grid Grid.Row="0" Background="#2B7FE0" Padding="20,0,150,0">
                 <StackPanel Orientation="Horizontal" Spacing="26" VerticalAlignment="Center">
-                    <TextBlock Text="PCL" FontSize="19" FontWeight="Bold" Foreground="#FFFFFF"
+                    <TextBlock Text="PCL2" FontSize="19" FontWeight="Bold" Foreground="#FFFFFF"
                                FontFamily="Segoe UI" Margin="0,0,14,0" />
 
                     <!-- 导航（启动页只作视觉保留，不可点击） -->

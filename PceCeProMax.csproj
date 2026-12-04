@@ -5,6 +5,13 @@
     <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
     <TargetPlatformMinVersion>10.0.17763.0</TargetPlatformMinVersion>
     <RootNamespace>PceCeProMax</RootNamespace>
+    <Product>PCL2 Pro Max</Product>
+    <AssemblyTitle>PCL2 Pro Max</AssemblyTitle>
+    <Description>PCL2 Pro Max — 基于 WinUI 3 的 Minecraft Java 版启动器</Description>
+    <Version>1.5.0</Version>
+    <FileVersion>1.5.0.0</FileVersion>
+    <Company>chenshuoalan</Company>
+    <Copyright>Copyright © 2026 chenshuoalan</Copyright>
     <AssemblyName>PceCeProMax</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>PceCeProMax.ico</ApplicationIcon>

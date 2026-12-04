@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 namespace PceCeProMax.Core
 {
     /// <summary>
-    /// PCE CE Pro Max 启动器核心：
+    /// PCL2 Pro Max 启动器核心：
     /// 版本列表获取 / 游戏本体与依赖与资源补全 / Java 探测 / 离线启动。
     /// </summary>
     public sealed class LauncherCore
@@ -525,7 +525,7 @@ namespace PceCeProMax.Core
                 ["library_directory"] = libsDir,
                 ["classpath"] = classpath,          // 供新版 version.json 的 ${classpath} 使用
                 ["classpath_separator"] = ";",
-                ["launcher_name"] = "PCE CE Pro Max",
+                ["launcher_name"] = "PCL2 Pro Max",
                 ["launcher_version"] = "1.0.0"
             };
 
